@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../models/user.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -91,9 +91,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Profile'),
-        elevation: 0,
+        actions: const [LogoutAction()],
       ),
-      drawer: const DrawerMenu(currentRoute: '/profile'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/profile'),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(

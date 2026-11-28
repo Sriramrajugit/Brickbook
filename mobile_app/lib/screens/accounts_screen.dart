@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/offline_api_service.dart';
 import '../models/account.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({super.key});
@@ -94,10 +94,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Accounts'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: const Text('More'),
+        actions: const [LogoutAction()],
+        bottom: const MoreTabs(currentRoute: '/accounts'),
       ),
-      drawer: const DrawerMenu(currentRoute: '/accounts'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/accounts'),
       floatingActionButton: FloatingActionButton(
         onPressed: showAddDialog,
         child: const Icon(Icons.add),

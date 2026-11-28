@@ -119,6 +119,11 @@ class _LoginScreenState extends State<LoginScreen>
         _biometricEnabled = biometricEnabled;
       });
 
+      // User logged out on purpose: wait for them instead of prompting
+      if (prefs.getBool('logged_out') ?? false) {
+        return;
+      }
+
       // No previous login
       if (token == null || token.isEmpty) {
         return;
@@ -168,6 +173,10 @@ class _LoginScreenState extends State<LoginScreen>
     try {
       final authenticated = await _localAuth.authenticate(
         localizedReason: 'Authenticate to log in to BrickBook',
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
       );
 
       if (!mounted) return;
@@ -181,6 +190,7 @@ class _LoginScreenState extends State<LoginScreen>
 
         if (token != null && token.isNotEmpty) {
           ApiService.setToken(token);
+          await prefs.setBool('logged_out', false);
 
           Navigator.of(context).pushReplacementNamed('/');
         } else {
@@ -254,6 +264,7 @@ class _LoginScreenState extends State<LoginScreen>
           await prefs.setBool('biometric_enabled', true);
 
           ApiService.setToken(token);
+          await prefs.setBool('logged_out', false);
         } else {
           print('❌ No token in login response!');
         }
@@ -282,7 +293,13 @@ class _LoginScreenState extends State<LoginScreen>
     final isMobile = MediaQuery.of(context).size.width < 600;
     final screenHeight = MediaQuery.of(context).size.height;
 
-    return Scaffold(
+    return WillPopScope(
+      onWillPop: () async {
+        // Prevent back button on login screen
+        // On mobile, this prevents going back; on web, it prevents browser back
+        return false;
+      },
+      child: Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -760,6 +777,7 @@ class _LoginScreenState extends State<LoginScreen>
             ),
           ],
         ),
+      ),
       ),
     );
   }

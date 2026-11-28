@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/offline_api_service.dart';
 import '../models/employee.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class EmployeesScreen extends StatefulWidget {
   const EmployeesScreen({super.key});
@@ -219,10 +219,11 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Employees & Partners'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: const Text('More'),
+        actions: const [LogoutAction()],
+        bottom: const MoreTabs(currentRoute: '/employees'),
       ),
-      drawer: const DrawerMenu(currentRoute: '/employees'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/employees'),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(

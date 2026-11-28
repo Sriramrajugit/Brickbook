@@ -3,7 +3,7 @@ import '../models/account.dart';
 import '../models/transaction.dart';
 import '../models/category.dart';
 import '../services/api_service.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -123,11 +123,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: const DrawerMenu(currentRoute: '/reports'),
       appBar: AppBar(
-        title: const Text('📊 Reports'),
-        elevation: 0,
+        title: const Text('More'),
+        actions: const [LogoutAction()],
+        bottom: const MoreTabs(currentRoute: '/reports'),
       ),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/reports'),
       body: Column(
         children: [
           // Tab buttons

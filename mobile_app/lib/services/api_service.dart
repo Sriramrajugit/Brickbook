@@ -23,6 +23,11 @@ class ApiService {
   static void setToken(String token) {
     _token = token;
   }
+
+  // Forget the in-memory token (called on logout)
+  static void clearToken() {
+    _token = null;
+  }
   
   // Get token from shared preferences on app startup
   static Future<void> loadToken() async {
@@ -142,21 +147,21 @@ class ApiService {
     throw Exception('Failed to create employee');
   }
 
-  // Transactions - Optimized for mobile with pagination
-  static Future<List<Transaction>> getTransactions({int limit = 50, int page = 1}) async {
+  // Transactions
+  static Future<List<Transaction>> getTransactions() async {
     final response = await http.get(
-      Uri.parse('$baseUrl/transactions?limit=$limit&page=$page'),
+      Uri.parse('$baseUrl/transactions?limit=1000'),
       headers: _getHeaders(),
     );
-    print('⚡ getTransactions (limit=$limit, page=$page) - Status: ${response.statusCode}');
+    print('📈 getTransactions request: $baseUrl/transactions?limit=1000');
+    print('📈 getTransactions response status: ${response.statusCode}');
+    print('📈 getTransactions response body: ${response.body}');
     
     if (response.statusCode == 200) {
       final Map<String, dynamic> result = json.decode(response.body);
       // API returns { data: [...], pagination: {...} }
       final List<dynamic> data = result['data'] ?? [];
-      final txList = data.map((json) => Transaction.fromJson(json)).toList();
-      print('✅ Fetched ${txList.length} transactions (optimized)');
-      return txList;
+      return data.map((json) => Transaction.fromJson(json)).toList();
     }
     throw Exception('Failed to load transactions - Status: ${response.statusCode}');
   }
@@ -178,6 +183,29 @@ class ApiService {
       final error = json.decode(response.body);
       print('❌ createTransaction error: $error');
       throw Exception(error['error'] ?? 'Failed to create transaction');
+    }
+  }
+
+  // Creates the Advance record that Payroll reads (same as the web app).
+  // accountId is intentionally omitted so the server doesn't create a duplicate transaction.
+  static Future<void> createAdvance({
+    required int employeeId,
+    required double amount,
+    required DateTime date,
+    String? reason,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/advances'),
+      headers: _getHeaders(),
+      body: json.encode({
+        'employeeId': employeeId,
+        'amount': amount,
+        'reason': reason,
+        'date': date.toIso8601String().split('T')[0],
+      }),
+    );
+    if (response.statusCode != 201) {
+      throw Exception('Failed to save advance (${response.statusCode}): ${response.body}');
     }
   }
 

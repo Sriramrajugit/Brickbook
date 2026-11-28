@@ -4,7 +4,7 @@ import '../models/account.dart';
 import '../models/transaction.dart';
 import '../models/company.dart';
 import '../services/api_service.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -135,14 +135,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               TextSpan(
                 text: 'Book',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontWeight: FontWeight.bold,
                     ),
               ),
             ],
           ),
         ),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         actions: [
           if (company != null)
             Padding(
@@ -165,9 +164,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             ),
+          const LogoutAction(),
         ],
       ),
-      drawer: DrawerMenu(currentRoute: '/', company: company),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/'),
       body:  SafeArea(
         child: isLoading
           ? const Center(child: CircularProgressIndicator())

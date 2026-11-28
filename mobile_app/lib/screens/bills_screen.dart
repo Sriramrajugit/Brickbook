@@ -4,7 +4,7 @@ import '../services/api_service.dart';
 import '../models/bill.dart';
 import '../models/employee.dart';
 import '../models/account.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class BillsScreen extends StatefulWidget {
   const BillsScreen({super.key});
@@ -373,11 +373,11 @@ class _BillsScreenState extends State<BillsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bills & Invoices'),
-        elevation: 2,
-        backgroundColor: const Color(0xFF1976D2),
+        title: const Text('More'),
+        actions: const [LogoutAction()],
+        bottom: const MoreTabs(currentRoute: '/bills'),
       ),
-      drawer: const DrawerMenu(currentRoute: '/bills'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/bills'),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : error != null

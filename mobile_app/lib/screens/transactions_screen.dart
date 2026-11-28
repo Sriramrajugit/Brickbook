@@ -5,7 +5,7 @@ import '../models/transaction.dart';
 import '../models/account.dart';
 import '../models/category.dart';
 import '../models/employee.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class TransactionsScreen extends StatefulWidget {
   const TransactionsScreen({super.key});
@@ -418,9 +418,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Transactions'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        actions: const [LogoutAction()],
       ),
-      drawer: const DrawerMenu(currentRoute: '/transactions'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/transactions'),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : transactions.isEmpty
@@ -471,23 +471,23 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       ),
                     );
 
+                    final isIn = transaction.type == 'Cash-In';
                     return Card(
+                      clipBehavior: Clip.antiAlias,
                       margin: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 8,
                       ),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: transaction.type == 'Cash-In'
-                              ? Colors.green
-                              : Colors.red,
-                          child: Icon(
-                            transaction.type == 'Cash-In'
-                                ? Icons.arrow_downward
-                                : Icons.arrow_upward,
-                            color: Colors.white,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            left: BorderSide(
+                              color: isIn ? Colors.green : Colors.red,
+                              width: 4,
+                            ),
                           ),
                         ),
+                        child: ListTile(
                         title: Text(
                           transaction.description ?? 'No description',
                           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -522,6 +522,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                             ),
                           ],
                         ),
+                      ),
                       ),
                     );
                   },

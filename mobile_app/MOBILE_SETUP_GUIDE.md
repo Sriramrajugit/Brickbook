@@ -352,8 +352,8 @@ When ready for production:
 
 1. Update `baseUrl` to production server
 2. Enable ProGuard (Android)
-3. Configure app signing
-4. Build release APK/IPA
+3. Configure Android upload signing in the untracked `android/key.properties` file with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`. Alternatively, set `BRICKBOOK_SIGNING_PROPERTIES` to the absolute path of a properties file outside the project. Back up the upload keystore and its passwords securely; never commit them.
+4. Build the Android App Bundle with `flutter build appbundle --release`. Upload `build/app/outputs/bundle/release/app-release.aab` to Google Play. The Android package name is `brickbook.in`, the minimum supported Android version is 7.0 (API 24), and the target SDK is API 36. Increment the number after `+` in `pubspec.yaml` for each new upload.
 5. Test thoroughly on real devices
 6. Submit to Play Store/App Store
 

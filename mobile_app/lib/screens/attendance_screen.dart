@@ -3,7 +3,7 @@ import '../models/employee.dart';
 import '../models/attendance.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
@@ -19,7 +19,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   bool loading = true;
   Map<int, bool> saving = {};
   String errorMessage = '';
-  bool isMonthlyView = false; // Toggle between daily (false) and monthly (true) view
+  String salaryFrequencyFilter = 'ALL'; // NEW: Filter by salary type (ALL, D, M)
   User? currentUser;
 
   @override
@@ -44,7 +44,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     try {
       final employeeList = await ApiService.getEmployees();
       setState(() {
-        employees = employeeList;
+        employees = employeeList
+            .where((emp) =>
+                (emp.partnerType ?? 'Employee') == 'Employee' &&
+                emp.status == 'Active')
+            .toList();
         loading = false;
       });
       await fetchAttendance();
@@ -129,6 +133,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     return 'Not Marked';
   }
 
+  // NEW: Filter employees by salary frequency
+  List<Employee> getFilteredEmployees() {
+    return employees.where((emp) {
+      if (salaryFrequencyFilter == 'ALL') return true;
+      if (salaryFrequencyFilter == 'D') {
+        return emp.salaryFrequency == 'D' || emp.salaryFrequency == 'Daily';
+      }
+      if (salaryFrequencyFilter == 'M') {
+        return emp.salaryFrequency == 'M' || emp.salaryFrequency == 'Monthly';
+      }
+      return true;
+    }).toList();
+  }
+
   Color getStatusColor(double status) {
     if (status == 1.0) return Colors.green;
     if (status == 1.5 || status == 2.0) return Colors.purple;
@@ -157,9 +175,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Attendance'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        actions: const [LogoutAction()],
       ),
-      drawer: const DrawerMenu(currentRoute: '/attendance'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/attendance'),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -213,87 +231,128 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   ),
                                 ),
 
-                                const SizedBox(width: 8),
-
-                                SegmentedButton<bool>(
-                                  segments: const [
-                                    ButtonSegment(
-                                      label: Text('Daily'),
-                                      value: false,
-                                    ),
-                                    ButtonSegment(
-                                      label: Text('Monthly'),
-                                      value: true,
-                                    ),
-                                  ],
-                                  selected: {isMonthlyView},
-                                  onSelectionChanged: (Set<bool> newSelection) {
-                                    setState(() {
-                                      isMonthlyView = newSelection.first;
-                                    });
-                                  },
-                                ),
                               ],
                             ),
                             const SizedBox(height: 16),
-                            // Conditional content based on view mode
-                            if (!isMonthlyView) ...[
-                              // Daily view
-                              Row(
-                                children: [
-                                  const Text('Select Date: '),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: TextButton(
-                                      onPressed: () async {
-                                        final picked = await showDatePicker(
-                                          context: context,
-                                          initialDate: selectedDate,
-                                          firstDate: DateTime(2020),
-                                          lastDate: DateTime.now(),
-                                        );
-                                        if (picked != null) {
-                                          setState(() => selectedDate = picked);
-                                          await fetchAttendance();
-                                        }
-                                      },
-                                      child: Text(
-                                        selectedDate.toLocal().toString().split(' ')[0],
-                                        style: const TextStyle(fontSize: 16),
-                                      ),
+                            // Date picker
+                            Row(
+                              children: [
+                                const Text('Select Date: '),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextButton(
+                                    onPressed: () async {
+                                      final picked = await showDatePicker(
+                                        context: context,
+                                        initialDate: selectedDate,
+                                        firstDate: DateTime(2020),
+                                        lastDate: DateTime.now(),
+                                      );
+                                      if (picked != null) {
+                                        setState(() => selectedDate = picked);
+                                        await fetchAttendance();
+                                      }
+                                    },
+                                    child: Text(
+                                      selectedDate.toLocal().toString().split(' ')[0],
+                                      style: const TextStyle(fontSize: 16),
                                     ),
                                   ),
-                                ],
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // NEW: Salary Frequency Filter Buttons
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Filter by Salary Type:',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
                               ),
-                            ] else ...[
-                              // Monthly view
-                              Row(
-                                children: [
-                                  const Text('Select Month: '),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: TextButton(
-                                      onPressed: () async {
-                                        final picked = await showDatePicker(
-                                          context: context,
-                                          initialDate: selectedDate,
-                                          firstDate: DateTime(2020),
-                                          lastDate: DateTime.now(),
-                                        );
-                                        if (picked != null) {
-                                          setState(() => selectedDate = picked);
-                                          await fetchAttendance();
-                                        }
-                                      },
-                                      child: Text(
-                                        '${selectedDate.month}/${selectedDate.year}',
-                                        style: const TextStyle(fontSize: 16),
-                                      ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: salaryFrequencyFilter == 'ALL'
+                                          ? Colors.grey.shade800
+                                          : Colors.grey.shade300,
+                                      foregroundColor: salaryFrequencyFilter == 'ALL'
+                                          ? Colors.white
+                                          : Colors.grey.shade800,
                                     ),
+                                    onPressed: () {
+                                      setState(() => salaryFrequencyFilter = 'ALL');
+                                    },
+                                    child: const Text('All Employees'),
                                   ),
-                                ],
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: salaryFrequencyFilter == 'D'
+                                          ? Colors.blue.shade600
+                                          : Colors.blue.shade100,
+                                      foregroundColor: salaryFrequencyFilter == 'D'
+                                          ? Colors.white
+                                          : Colors.blue.shade700,
+                                    ),
+                                    onPressed: () {
+                                      setState(() => salaryFrequencyFilter = 'D');
+                                    },
+                                    child: const Text('📆 Daily'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: salaryFrequencyFilter == 'M'
+                                          ? Colors.purple.shade600
+                                          : Colors.purple.shade100,
+                                      foregroundColor: salaryFrequencyFilter == 'M'
+                                          ? Colors.white
+                                          : Colors.purple.shade700,
+                                    ),
+                                    onPressed: () {
+                                      setState(() => salaryFrequencyFilter = 'M');
+                                    },
+                                    child: const Text('📅 Monthly'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.blue.shade50,
+                                border: Border.all(color: Colors.blue.shade200),
+                                borderRadius: BorderRadius.circular(4),
                               ),
-                            ],
+                              child: Text(
+                                'Showing ${getFilteredEmployees().length} employee(s)',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.blue.shade800,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -301,7 +360,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     const SizedBox(height: 16),
 
                     // Employees Attendance Marking
-                    ...employees.map((employee) {
+                    ...getFilteredEmployees().map((employee) {
                       final currentStatus =
                           getAttendanceStatus(employee.id);
                       return Card(
@@ -406,7 +465,33 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             DataColumn(label: Text('Date')),
                             DataColumn(label: Text('Status')),
                           ],
-                          rows: attendanceRecords.map((record) {
+                          rows: attendanceRecords
+                              .where((record) {
+                                // Filter records by employee's salary frequency
+                                final emp = employees.firstWhere(
+                                  (e) => e.id == record.employeeId,
+                                  orElse: () => Employee(
+                                    id: -1,
+                                    name: 'Unknown',
+                                    partnerType: 'Employee',
+                                    salaryFrequency: 'M',
+                                    status: 'Active',
+                                    createdAt: DateTime.now(),
+                                    updatedAt: DateTime.now(),
+                                  ),
+                                );
+                                if (salaryFrequencyFilter == 'ALL') return true;
+                                if (salaryFrequencyFilter == 'D') {
+                                  return emp.salaryFrequency == 'D' ||
+                                      emp.salaryFrequency == 'Daily';
+                                }
+                                if (salaryFrequencyFilter == 'M') {
+                                  return emp.salaryFrequency == 'M' ||
+                                      emp.salaryFrequency == 'Monthly';
+                                }
+                                return true;
+                              })
+                              .map((record) {
                             return DataRow(
                               cells: [
                                 DataCell(Text(record.employee?.name ??

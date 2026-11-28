@@ -4,7 +4,7 @@ import '../models/employee.dart';
 import '../models/account.dart';
 import '../services/api_service.dart';
 import '../services/offline_api_service.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class PayrollScreen extends StatefulWidget {
   const PayrollScreen({super.key});
@@ -144,6 +144,20 @@ class _PayrollScreenState extends State<PayrollScreen> {
         .format(amount);
   }
 
+  // Net payable = gross salary - advances (same as the web app)
+  double _netPay(Map<String, dynamic> emp) {
+    final salary = (emp['salary'] as num?)?.toDouble() ?? 0;
+    final advance = (emp['totalAdvance'] as num?)?.toDouble() ?? 0;
+    return salary - advance;
+  }
+
+  String _salarySubtitle(Map<String, dynamic> emp, bool isPaid) {
+    if (isPaid) return 'Already Paid';
+    final salary = (emp['salary'] as num?)?.toDouble() ?? 0;
+    final advance = (emp['totalAdvance'] as num?)?.toDouble() ?? 0;
+    return 'Gross ${_formatCurrency(salary)}  -  Advance ${_formatCurrency(advance)}\nNet ${_formatCurrency(salary - advance)}';
+  }
+
   void _handleSelectAllMonthly(bool? value) {
     setState(() {
       if (value == true) {
@@ -262,7 +276,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             accountId: accountId!,
             fromDate: fromDate!,
             toDate: toDate!,
-            amount: (record['salary'] as num?)?.toDouble() ?? 0,
+            amount: _netPay(record),
             remarks: remarksController.text.isEmpty ? null : remarksController.text,
           );
           savedCount++;
@@ -306,10 +320,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Payroll'),
-        backgroundColor: const Color(0xFF1976D2),
-        elevation: 2,
+        actions: const [LogoutAction()],
       ),
-      drawer: const DrawerMenu(currentRoute: '/payroll'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/payroll'),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -498,7 +511,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                         ),
                                       ),
                                       subtitle: Text(
-                                        isPaid ? 'Already Paid' : _formatCurrency((emp['salary'] as num?)?.toDouble() ?? 0),
+                                        _salarySubtitle(emp, isPaid),
                                         style: TextStyle(
                                           color: isPaid ? Colors.red : Colors.grey[600],
                                         ),
@@ -604,7 +617,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                         ),
                                       ),
                                       subtitle: Text(
-                                        isPaid ? 'Already Paid' : _formatCurrency((emp['salary'] as num?)?.toDouble() ?? 0),
+                                        _salarySubtitle(emp, isPaid),
                                         style: TextStyle(
                                           color: isPaid ? Colors.red : Colors.grey[600],
                                         ),

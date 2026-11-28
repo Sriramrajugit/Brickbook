@@ -1,4 +1,4 @@
-package com.example.ledger
+package `in`.brickbook.ledger
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

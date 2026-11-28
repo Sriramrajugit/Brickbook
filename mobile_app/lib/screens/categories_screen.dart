@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/offline_api_service.dart';
 import '../models/category.dart';
-import '../widgets/drawer_menu.dart';
+import '../widgets/app_nav.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
@@ -88,10 +88,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Expense Categories'),
-        elevation: 0,
+        title: const Text('More'),
+        actions: const [LogoutAction()],
+        bottom: const MoreTabs(currentRoute: '/categories'),
       ),
-      drawer: const DrawerMenu(currentRoute: '/categories'),
+      bottomNavigationBar: const AppBottomNav(currentRoute: '/categories'),
       body: SingleChildScrollView(
         child: Column(
           children: [
