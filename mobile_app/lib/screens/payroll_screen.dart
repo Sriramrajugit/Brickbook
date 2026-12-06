@@ -151,11 +151,67 @@ class _PayrollScreenState extends State<PayrollScreen> {
     return salary - advance;
   }
 
-  String _salarySubtitle(Map<String, dynamic> emp, bool isPaid) {
-    if (isPaid) return 'Already Paid';
+  Widget _payrollDetails(
+    Map<String, dynamic> emp, {
+    required bool isPaid,
+    required bool isDaily,
+  }) {
+    final details = <String>[];
     final salary = (emp['salary'] as num?)?.toDouble() ?? 0;
     final advance = (emp['totalAdvance'] as num?)?.toDouble() ?? 0;
-    return 'Gross ${_formatCurrency(salary)}  -  Advance ${_formatCurrency(advance)}\nNet ${_formatCurrency(salary - advance)}';
+    final detailColor = isPaid ? Colors.grey : Colors.grey[700]!;
+
+    if (isDaily) {
+      final attendance = emp['attendance'] as List<dynamic>? ?? const [];
+      final daysWorked = attendance.fold<double>(0, (total, entry) {
+        if (entry is! Map<String, dynamic>) return total;
+        final status = entry['status'];
+        return total + (status is num ? status.toDouble() : 0);
+      });
+      final overtimeHours = attendance.fold<double>(0, (total, entry) {
+        if (entry is! Map<String, dynamic>) return total;
+        final status = entry['status'];
+        if (status == 1.5) return total + 4;
+        if (status == 2) return total + 8;
+        return total;
+      });
+
+      details.add('Days Worked: ${NumberFormat('0.##').format(daysWorked)}');
+      details.add('OT Hours: ${overtimeHours > 0 ? NumberFormat('0.##').format(overtimeHours) : '-'}');
+      details.add('Daily Rate: ${_formatCurrency((emp['baseSalary'] as num?)?.toDouble() ?? 0)}');
+      details.add('Gross Salary: ${_formatCurrency(salary)}');
+    } else {
+      details.add('Monthly Salary: ${_formatCurrency(salary)}');
+    }
+
+    details
+      ..add('Advances: ${_formatCurrency(advance)}')
+      ..add('Net Balance: ${_formatCurrency(salary - advance)}');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (isPaid)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 2),
+            child: Text(
+              'Already Paid',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey,
+              ),
+            ),
+          ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          children: details
+              .map((detail) => Text(detail, style: TextStyle(color: detailColor)))
+              .toList(),
+        ),
+      ],
+    );
   }
 
   void _handleSelectAllMonthly(bool? value) {
@@ -508,13 +564,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                         style: TextStyle(
                                           color: isPaid ? Colors.grey : Colors.black,
                                           fontWeight: FontWeight.w500,
+                                          decoration: isPaid ? TextDecoration.lineThrough : null,
                                         ),
                                       ),
-                                      subtitle: Text(
-                                        _salarySubtitle(emp, isPaid),
-                                        style: TextStyle(
-                                          color: isPaid ? Colors.red : Colors.grey[600],
-                                        ),
+                                      subtitle: _payrollDetails(
+                                        emp,
+                                        isPaid: isPaid,
+                                        isDaily: false,
                                       ),
                                     ),
                                     const Divider(height: 1),
@@ -614,13 +670,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                         style: TextStyle(
                                           color: isPaid ? Colors.grey : Colors.black,
                                           fontWeight: FontWeight.w500,
+                                          decoration: isPaid ? TextDecoration.lineThrough : null,
                                         ),
                                       ),
-                                      subtitle: Text(
-                                        _salarySubtitle(emp, isPaid),
-                                        style: TextStyle(
-                                          color: isPaid ? Colors.red : Colors.grey[600],
-                                        ),
+                                      subtitle: _payrollDetails(
+                                        emp,
+                                        isPaid: isPaid,
+                                        isDaily: true,
                                       ),
                                     ),
                                     const Divider(height: 1),

@@ -17,7 +17,14 @@ class LocalDatabase {
     String path = join(await getDatabasesPath(), 'ledger_local.db');
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
+      onUpgrade: (Database db, int oldVersion, int newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE accounts ADD COLUMN startDate TEXT');
+          await db.execute('ALTER TABLE accounts ADD COLUMN endDate TEXT');
+          await db.execute('ALTER TABLE accounts ADD COLUMN projectStatus TEXT');
+        }
+      },
       onCreate: (Database db, int version) async {
         // Create transactions table
         await db.execute('''
@@ -57,6 +64,9 @@ class LocalDatabase {
             name TEXT NOT NULL,
             type TEXT NOT NULL,
             budget REAL NOT NULL,
+            startDate TEXT,
+            endDate TEXT,
+            projectStatus TEXT,
             synced INTEGER DEFAULT 0
           )
         ''');
@@ -200,6 +210,9 @@ class LocalDatabase {
         name: maps[i]['name'],
         type: maps[i]['type'],
         budget: maps[i]['budget'],
+        startDate: maps[i]['startDate'] != null ? DateTime.tryParse(maps[i]['startDate']) : null,
+        endDate: maps[i]['endDate'] != null ? DateTime.tryParse(maps[i]['endDate']) : null,
+        projectStatus: maps[i]['projectStatus'] ?? 'Yet to start',
         companyId: 1,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
@@ -266,6 +279,9 @@ class LocalDatabase {
         'name': account.name,
         'type': account.type,
         'budget': account.budget,
+        'startDate': account.startDate?.toIso8601String(),
+        'endDate': account.endDate?.toIso8601String(),
+        'projectStatus': account.projectStatus,
         'synced': 1,
       });
     }

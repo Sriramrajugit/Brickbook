@@ -5,6 +5,7 @@ class Account {
   final double budget;
   final DateTime? startDate;
   final DateTime? endDate;
+  final String projectStatus;
   final int companyId;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -16,6 +17,7 @@ class Account {
     required this.budget,
     this.startDate,
     this.endDate,
+    this.projectStatus = 'Yet to start',
     required this.companyId,
     required this.createdAt,
     required this.updatedAt,
@@ -31,6 +33,7 @@ class Account {
         budget: (json['budget'] as num?)?.toDouble() ?? 0.0,
         startDate: json['startDate'] != null ? DateTime.parse(json['startDate'].toString()) : null,
         endDate: json['endDate'] != null ? DateTime.parse(json['endDate'].toString()) : null,
+        projectStatus: json['projectStatus'] as String? ?? 'Yet to start',
         companyId: json['companyId'] as int? ?? 1,
         createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt'].toString()) : DateTime.now(),
         updatedAt: json['updatedAt'] != null ? DateTime.parse(json['updatedAt'].toString()) : DateTime.now(),
@@ -53,6 +56,7 @@ class Account {
       'budget': budget,
       'startDate': startDate?.toIso8601String(),
       'endDate': endDate?.toIso8601String(),
+      'projectStatus': projectStatus,
       'companyId': companyId,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),

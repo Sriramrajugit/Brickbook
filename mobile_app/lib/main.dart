@@ -13,6 +13,7 @@ import 'screens/bills_screen.dart';
 import 'screens/more_screen.dart';
 import 'services/sync_manager.dart';
 import 'services/api_service.dart';
+import 'services/session_manager.dart';
 import 'package:flutter/services.dart';
 
 void main() async {
@@ -23,6 +24,7 @@ void main() async {
   
   // Start automatic background sync
   SyncManager().startAutoSync();
+  SessionManager.instance.start();
 
   SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.immersiveSticky,
@@ -37,6 +39,13 @@ class LedgerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'BrickBook',
+      navigatorKey: SessionManager.instance.navigatorKey,
+      builder: (context, child) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => SessionManager.instance.recordActivity(),
+        onPointerMove: (_) => SessionManager.instance.recordActivity(),
+        child: child,
+      ),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(

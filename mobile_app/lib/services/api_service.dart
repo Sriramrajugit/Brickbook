@@ -24,6 +24,8 @@ class ApiService {
     _token = token;
   }
 
+  static bool get hasToken => _token != null;
+
   // Forget the in-memory token (called on logout)
   static void clearToken() {
     _token = null;

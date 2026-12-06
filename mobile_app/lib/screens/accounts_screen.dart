@@ -88,6 +88,31 @@ class _AccountsScreenState extends State<AccountsScreen> {
     );
   }
 
+  Widget _statusChip(String status) {
+    final Color color;
+    switch (status) {
+      case 'In-progress':
+        color = Colors.blue;
+        break;
+      case 'Completed':
+        color = Colors.green;
+        break;
+      default:
+        color = Colors.grey;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        '● $status',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: color),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currencyFormat = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
@@ -122,8 +147,21 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         account.name,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      subtitle: Text(
-                        'Created: ${DateFormat('MMM d, yyyy').format(account.createdAt)}',
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 4),
+                          _statusChip(account.projectStatus),
+                          if (account.startDate != null || account.endDate != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                '${account.startDate != null ? DateFormat('MMM d, yyyy').format(account.startDate!) : '-'}'
+                                ' → '
+                                '${account.endDate != null ? DateFormat('MMM d, yyyy').format(account.endDate!) : '-'}',
+                              ),
+                            ),
+                        ],
                       ),
                       trailing: Wrap(
                         spacing: 8,
@@ -139,10 +177,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
                           IconButton(
                             icon: const Icon(Icons.list, color: Colors.green),
                             onPressed: () {
-                              // Navigate to transactions with this account selected
-                              Navigator.pushNamed(context, '/transactions');
-                              // Note: To implement account pre-filtering, you'd need to pass
-                              // this account ID through a service or provider pattern
+                              Navigator.pushNamed(
+                                context,
+                                '/transactions',
+                                arguments: account.id,
+                              );
                             },
                             tooltip: 'View Transactions',
                           ),

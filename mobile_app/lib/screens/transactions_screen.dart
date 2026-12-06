@@ -22,6 +22,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   bool isLoading = true;
   bool isLoadingEmployees = false; // Separate loading state for employees
   int? filterAccountId; // Account filter
+  bool _appliedRouteFilter = false;
   
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
@@ -41,6 +42,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   void initState() {
     super.initState();
     loadData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Account passed from the Accounts screen pre-filters the list
+    if (!_appliedRouteFilter) {
+      _appliedRouteFilter = true;
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is int) {
+        filterAccountId = args;
+        _selectedAccountId = args;
+      }
+    }
   }
 
   Future<void> loadData() async {
@@ -271,13 +286,22 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       _selectedType = transaction.type;
     } else {
       _resetFormFields();
+      // Default to an open project so the selection is always in the list
+      final selected = accounts.where((a) => a.id == _selectedAccountId);
+      if (selected.isEmpty || selected.first.projectStatus == 'Completed') {
+        final open = accounts.where((a) => a.projectStatus != 'Completed');
+        _selectedAccountId = open.isNotEmpty ? open.first.id : null;
+      }
     }
 
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: Text(_editingTransactionId != null ? 'Edit Transaction' : 'Add Transaction'),
+          title: Text(
+            _editingTransactionId != null ? 'Edit Transaction' : 'Add Transaction',
+            style: const TextStyle(color: Color(0xFF4184F3), fontWeight: FontWeight.bold),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -285,7 +309,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 DropdownButtonFormField<int>(
                   value: _selectedAccountId,
                   decoration: const InputDecoration(labelText: 'Account'),
-                  items: accounts.map((account) {
+                  items: accounts
+                      .where((a) => a.projectStatus != 'Completed' || a.id == _selectedAccountId)
+                      .map((account) {
                     return DropdownMenuItem(
                       value: account.id,
                       child: Text(account.name),
