@@ -68,7 +68,7 @@ export async function GET(_req: NextRequest) {
 
         const totalSpent = cashOutResult._sum.amount || 0;
         const totalReceived = cashInResult._sum.amount || 0;
-        const balance = account.budget - totalSpent;
+        const balance = totalReceived - totalSpent;
 
         return {
           ...account,
