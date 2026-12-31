@@ -16,6 +16,7 @@ interface Account {
   totalReceived: number
   balance: number
   projectStatus: string
+  siteId?: number | null
 }
 
 interface Transaction {
@@ -60,6 +61,8 @@ export default function Home() {
   const [statsLoading, setStatsLoading] = useState(false)
   const [accountsLoading, setAccountsLoading] = useState(false)
   const [stats, setStats] = useState({ totalBudget: 0, totalCashIn: 0, totalCashOut: 0 })
+  const [sites, setSites] = useState<Array<{ id: number; name: string }>>([])
+  const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
 
   const fetchStats = async () => {
     try {
@@ -140,6 +143,18 @@ export default function Home() {
     }
   }
 
+  const fetchSites = async () => {
+    try {
+      const res = await fetch('/api/sites')
+      if (res.ok) {
+        const result = await res.json()
+        setSites(result.data || [])
+      }
+    } catch (err) {
+      console.error('Error fetching sites:', err)
+    }
+  }
+
   useEffect(() => {
     if (!isAuthenticated) {
       setAccounts([])
@@ -151,6 +166,7 @@ export default function Home() {
       return
     }
 
+    fetchSites()
     fetchStats()
     fetchAccounts()
     fetchBills()
@@ -163,10 +179,20 @@ export default function Home() {
     return null // Will redirect via AuthProvider
   }
 
+  // Filter accounts based on selected site
+  const filteredAccounts = selectedSiteId 
+    ? accounts.filter(a => a.siteId === selectedSiteId)
+    : accounts
+
+  // Filter transactions based on selected site
+  const filteredTransactions = selectedSiteId
+    ? transactions.filter(tx => tx.accountId && accounts.find(a => a.id === tx.accountId && a.siteId === selectedSiteId))
+    : transactions
+
   // Calculate expense breakdown (Pie Chart)
   const calculateExpenseBreakdown = () => {
     const breakdown: { [key: string]: number } = {}
-    transactions
+    filteredTransactions
       .filter(tx => tx.type === 'Cash-Out')
       .forEach(tx => {
         breakdown[tx.category] = (breakdown[tx.category] || 0) + tx.amount
@@ -194,14 +220,20 @@ export default function Home() {
 
   // Calculate monthly cash flow (Bar Chart)
   const calculateMonthlyData = () => {
-    const monthlyMap: { [key: string]: { inflow: number; spend: number } } = {}
+    const monthlyMap: { [key: string]: { inflow: number; spend: number; date: Date } } = {}
+    const now = new Date()
     
-    transactions.forEach(tx => {
+    // Filter transactions from last 6 months only
+    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+    
+    filteredTransactions.forEach(tx => {
       const date = new Date(tx.date)
+      if (date < sixMonthsAgo) return // Skip older transactions
+      
       const monthKey = date.toLocaleString('default', { month: 'short', year: '2-digit' })
       
       if (!monthlyMap[monthKey]) {
-        monthlyMap[monthKey] = { inflow: 0, spend: 0 }
+        monthlyMap[monthKey] = { inflow: 0, spend: 0, date }
       }
       
       if (tx.type === 'Cash-In') {
@@ -211,13 +243,19 @@ export default function Home() {
       }
     })
     
-    return Object.entries(monthlyMap)
-      .map(([month, data]) => ({
-        month,
-        inflow: data.inflow,
-        spend: data.spend,
-      }))
-      .slice(-6)
+    // Ensure last 6 months are included even if no data
+    const result = []
+    for (let i = 5; i >= 0; i--) {
+      const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      const monthKey = date.toLocaleString('default', { month: 'short', year: '2-digit' })
+      result.push({
+        month: monthKey,
+        inflow: monthlyMap[monthKey]?.inflow || 0,
+        spend: monthlyMap[monthKey]?.spend || 0,
+      })
+    }
+    
+    return result
   }
 
   // Calculate attendance stats
@@ -263,12 +301,9 @@ export default function Home() {
           <div className="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8 flex justify-between items-center">
             <div>
               <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-              <p className="text-sm text-gray-600 mt-1">Overview of your construction projects</p>
+              <p className="text-sm text-gray-600 mt-1">Overview of the projects</p>
             </div>
             <div className="flex items-center gap-4">
-              <select className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
-                <option>Project: All Sites</option>
-              </select>
               <Link
                 href="/transactions?action=new"
                 className="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 flex items-center gap-2"
@@ -339,23 +374,22 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Project Financial Summary Table */}
               {/* Charts Section */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {/* Expense Breakdown */}
-                <div className="bg-white rounded-lg shadow p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Expense Breakdown</h3>
+                <div className="bg-white rounded-lg shadow p-4">
+                  <h3 className="text-base font-semibold text-gray-900 mb-3">Expense Breakdown</h3>
                   {expenseBreakdown.length > 0 ? (
-                    <div className="space-y-3">
+                    <div className="space-y-2">
                       {expenseBreakdown.slice(0, 5).map((item, idx) => (
                         <div key={idx}>
                           <div className="flex items-center justify-between mb-1">
-                            <span className="text-sm font-medium text-gray-700">{item.name}</span>
-                            <span className="text-sm font-semibold text-gray-900">{formatINR(item.value)}</span>
+                            <span className="text-xs font-medium text-gray-700">{item.name}</span>
+                            <span className="text-xs font-semibold text-gray-900">{formatINR(item.value).substring(0, 12)}</span>
                           </div>
-                          <div className="w-full bg-gray-200 rounded-full h-2">
+                          <div className="w-full bg-gray-200 rounded-full h-1.5">
                             <div
-                              className="h-2 rounded-full"
+                              className="h-1.5 rounded-full"
                               style={{
                                 width: `${Math.max(10, (item.value / (expenseBreakdown[0]?.value || 1)) * 100)}%`,
                                 backgroundColor: item.color,
@@ -366,70 +400,65 @@ export default function Home() {
                       ))}
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center h-40 text-gray-500">
+                    <div className="flex items-center justify-center h-24 text-gray-500 text-xs">
                       No expense data available
                     </div>
                   )}
                 </div>
 
-                {/* Cash Inflow vs Site Spend - Bar Chart */}
-                <div className="bg-white rounded-lg shadow p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <h3 className="text-lg font-semibold text-gray-900">Cash Inflow vs. Site Spend</h3>
-                    <div className="flex gap-4 text-sm">
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded bg-green-600"></div>
+                {/* Cash Inflow vs Site Spend - Vertical Bar Chart */}
+                <div className="bg-white rounded-lg shadow p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-base font-semibold text-gray-900">Cash Flow (Last 6 Mo)</h3>
+                    <div className="flex gap-3 text-xs">
+                      <div className="flex items-center gap-1">
+                        <div className="w-2 h-2 rounded bg-green-600"></div>
                         <span className="text-gray-700">Inflow</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded bg-red-600"></div>
+                      <div className="flex items-center gap-1">
+                        <div className="w-2 h-2 rounded bg-red-600"></div>
                         <span className="text-gray-700">Spend</span>
                       </div>
                     </div>
                   </div>
                   
                   {monthlyData && monthlyData.length > 0 ? (
-                    <div className="flex items-end justify-around gap-4 h-48 pb-4">
-                      {monthlyData.map((month, idx) => {
-                        const maxValue = Math.max(...monthlyData.map(m => Math.max(m.inflow, m.spend))) || 1;
-                        const inflowHeight = (month.inflow / maxValue) * 100;
-                        const spendHeight = (month.spend / maxValue) * 100;
-                        
-                        return (
-                          <div key={idx} className="flex flex-col items-center gap-2 flex-1">
-                            <div className="flex items-end justify-center gap-1 h-32 w-full">
-                              {/* Inflow Bar */}
-                              <div className="flex flex-col items-center flex-1">
-                                <div className="text-xs text-gray-600 mb-1 h-4">
-                                  {month.inflow > 0 ? formatINR(month.inflow).split('.')[0] : '-'}
-                                </div>
+                    <div className="overflow-x-auto pb-2">
+                      <div className="flex items-end justify-center gap-4 h-40 min-w-fit px-2">
+                        {monthlyData.map((month, idx) => {
+                          const maxValue = Math.max(...monthlyData.map(m => Math.max(m.inflow, m.spend))) || 1;
+                          const inflowHeight = (month.inflow / maxValue) * 100;
+                          const spendHeight = (month.spend / maxValue) * 100;
+                          
+                          return (
+                            <div key={idx} className="flex flex-col items-center gap-1 flex-shrink-0">
+                              {/* Bars container - side by side */}
+                              <div className="flex items-end gap-1 h-32">
+                                {/* Inflow Bar */}
                                 <div
-                                  className="w-6 bg-green-600 rounded-t transition-all hover:bg-green-700"
-                                  style={{ height: `${inflowHeight}%` }}
+                                  className="w-3 bg-green-600 rounded-t transition-all hover:bg-green-700"
+                                  style={{ height: `${Math.max(inflowHeight, 3)}%` }}
                                   title={`Inflow: ${formatINR(month.inflow)}`}
                                 ></div>
-                              </div>
-                              
-                              {/* Spend Bar */}
-                              <div className="flex flex-col items-center flex-1">
-                                <div className="text-xs text-gray-600 mb-1 h-4">
-                                  {month.spend > 0 ? formatINR(month.spend).split('.')[0] : '-'}
-                                </div>
+                                
+                                {/* Spend Bar */}
                                 <div
-                                  className="w-6 bg-red-600 rounded-t transition-all hover:bg-red-700"
-                                  style={{ height: `${spendHeight}%` }}
+                                  className="w-3 bg-red-600 rounded-t transition-all hover:bg-red-700"
+                                  style={{ height: `${Math.max(spendHeight, 3)}%` }}
                                   title={`Spend: ${formatINR(month.spend)}`}
                                 ></div>
                               </div>
+                              
+                              {/* Month label */}
+                              <span className="text-xs font-semibold text-gray-700 whitespace-nowrap">{month.month}</span>
                             </div>
-                            <span className="text-xs font-semibold text-gray-700 mt-2">{month.month}</span>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center h-40 text-gray-500">
-                      No monthly cash flow data available
+                    <div className="flex items-center justify-center h-24 text-gray-500 text-xs">
+                      No cash flow data
                     </div>
                   )}
                 </div>
