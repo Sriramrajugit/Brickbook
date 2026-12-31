@@ -69,10 +69,18 @@ export default function Users() {
         const res = await fetch('/api/sites');
         if (res.ok) {
           const data = await res.json();
+          console.log('✅ Loaded sites:', data);
           setSites(data);
+          if (data.length === 0) {
+            console.warn('⚠️ No sites available. Only OWNER users can see all sites. Site Managers see only their assigned site.');
+          }
+        } else {
+          console.error('❌ Failed to fetch sites:', res.status, res.statusText);
+          const errorData = await res.json();
+          console.error('Error details:', errorData);
         }
       } catch (err) {
-        console.error('Error loading sites:', err);
+        console.error('❌ Error loading sites:', err);
       }
     };
 

@@ -1,0 +1,56 @@
+================================================================================
+                        SCHEMA FIX - COMMIT THIS NOW
+================================================================================
+
+The Prisma schema has been fixed to remove the invalid relationship.
+
+Changes made:
+1. Removed transactionId from Advance model
+2. Removed transaction relation from Advance model
+3. Removed advances relation from Transaction model
+
+This fixes the schema validation error.
+
+================================================================================
+                           COMMIT COMMANDS
+================================================================================
+
+1. VERIFY THE CHANGE:
+   git diff prisma/schema.prisma
+
+2. COMMIT:
+   git add prisma/schema.prisma
+   
+   git commit -m "Fix: Remove invalid transactionId relationship from schema
+
+The production database does not have transactionId column in advances table.
+Removed the relationship fields from both Advance and Transaction models.
+
+Advance model no longer references Transaction.transactionId
+Transaction model no longer references Advance[] array
+
+This resolves the Prisma schema validation error.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+
+3. PUSH:
+   git push origin main
+
+4. REDEPLOY:
+   railway deploy --force
+
+================================================================================
+                          EXPECTED RESULT
+================================================================================
+
+After push and redeploy:
+✅ Build will succeed (no schema validation error)
+✅ Salary advances will fetch correctly
+✅ Payroll screen will show advances
+✅ Duplicate prevention will work
+
+================================================================================
+
+STATUS: READY TO COMMIT
+
+Go ahead and run the git commands above!

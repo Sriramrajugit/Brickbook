@@ -30,6 +30,7 @@ export default function Attendance() {
   )
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<Record<number, boolean>>({})
+  const [salaryFrequencyFilter, setSalaryFrequencyFilter] = useState<'ALL' | 'D' | 'M'>('ALL')
   const isGuest = user?.role === 'GUEST'
   // Load employees
   useEffect(() => {
@@ -40,6 +41,13 @@ export default function Attendance() {
         const data = await res.json()
         // Filter to show only active employees, exclude suppliers and contractors
         const activeEmployees = data.filter((emp: Employee) => emp.partnerType === 'Employee' && emp.status === 'Active')
+        
+        // DEBUG: Log salary frequency values
+        console.log('🔍 DEBUG - Employee salary frequencies:')
+        activeEmployees.forEach((emp: Employee) => {
+          console.log(`  ${emp.name}: salaryFrequency = "${emp.salaryFrequency}" (type: ${typeof emp.salaryFrequency})`)
+        })
+        
         setEmployees(activeEmployees)
       } catch (err) {
         console.error('Error fetching employees:', err)
@@ -216,7 +224,7 @@ export default function Attendance() {
                   Mark Daily Attendance
                 </h3>
 
-                <div className="mb-4">
+                <div className="mb-6">
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Select Date
                   </label>
@@ -229,9 +237,74 @@ export default function Attendance() {
                   />
                 </div>
 
-                <div className="space-y-4">
+                {/* Salary Frequency Filter */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                    Filter by Salary Type
+                  </label>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setSalaryFrequencyFilter('ALL')}
+                      className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                        salaryFrequencyFilter === 'ALL'
+                          ? 'bg-gray-800 text-white'
+                          : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                      }`}
+                    >
+                      All Employees
+                    </button>
+                    <button
+                      onClick={() => setSalaryFrequencyFilter('D')}
+                      className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                        salaryFrequencyFilter === 'D'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                      }`}
+                    >
+                      📆 Daily
+                    </button>
+                    <button
+                      onClick={() => setSalaryFrequencyFilter('M')}
+                      className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                        salaryFrequencyFilter === 'M'
+                          ? 'bg-purple-600 text-white'
+                          : 'bg-purple-100 text-purple-700 hover:bg-purple-200'
+                      }`}
+                    >
+                      📅 Monthly
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200 text-sm text-blue-800">
+                  Showing <strong>{employees.filter(emp => emp.partnerType === 'Employee').filter(emp => {
+                    if (salaryFrequencyFilter === 'ALL') return true
+                    if (salaryFrequencyFilter === 'D') return emp.salaryFrequency === 'D' || emp.salaryFrequency === 'Daily'
+                    if (salaryFrequencyFilter === 'M') return emp.salaryFrequency === 'M' || emp.salaryFrequency === 'Monthly'
+                    return true
+                  }).length}</strong> employee(s)
+                </div>
+
+                <div className="space-y-4 mt-6">
                   {employees
                     .filter(emp => emp.partnerType === 'Employee')
+                    .filter(emp => {
+                      const shouldShow = (() => {
+                        if (salaryFrequencyFilter === 'ALL') return true
+                        if (salaryFrequencyFilter === 'D') {
+                          const match = emp.salaryFrequency === 'D' || emp.salaryFrequency === 'Daily'
+                          if (!match) console.log(`❌ ${emp.name}: "${emp.salaryFrequency}" != D/Daily`)
+                          return match
+                        }
+                        if (salaryFrequencyFilter === 'M') {
+                          const match = emp.salaryFrequency === 'M' || emp.salaryFrequency === 'Monthly'
+                          if (!match) console.log(`❌ ${emp.name}: "${emp.salaryFrequency}" != M/Monthly`)
+                          return match
+                        }
+                        return true
+                      })()
+                      return shouldShow
+                    })
                     .map(employee => (
                     <div
                       key={employee.id}
@@ -362,8 +435,22 @@ export default function Attendance() {
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {attendanceRecords.length > 0 ? (
-                        attendanceRecords.map(record => (
+                      {attendanceRecords.filter(record => {
+                        const emp = employees.find(e => e.id === record.employeeId)
+                        if (!emp) return false
+                        if (salaryFrequencyFilter === 'ALL') return true
+                        if (salaryFrequencyFilter === 'D') return emp.salaryFrequency === 'D' || emp.salaryFrequency === 'Daily'
+                        if (salaryFrequencyFilter === 'M') return emp.salaryFrequency === 'M' || emp.salaryFrequency === 'Monthly'
+                        return true
+                      }).length > 0 ? (
+                        attendanceRecords.filter(record => {
+                          const emp = employees.find(e => e.id === record.employeeId)
+                          if (!emp) return false
+                          if (salaryFrequencyFilter === 'ALL') return true
+                          if (salaryFrequencyFilter === 'D') return emp.salaryFrequency === 'D' || emp.salaryFrequency === 'Daily'
+                          if (salaryFrequencyFilter === 'M') return emp.salaryFrequency === 'M' || emp.salaryFrequency === 'Monthly'
+                          return true
+                        }).map(record => (
                           <tr key={record.id || `${record.employeeId}-${record.date}`}>
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                               {record.employeeName}

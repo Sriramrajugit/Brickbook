@@ -37,6 +37,11 @@ model Company {
   suppliers           Supplier[]
   transactions        Transaction[]
   users               User[]
+  memos               ProjectMemo[]
+  tasks               ProjectTask[]
+  voiceSessions       VoiceSession[]
+  taskReminderEvents  TaskReminderEvent[]
+  notifications       AppNotification[]
 
   @@map("companies")
 }
@@ -52,6 +57,8 @@ model Site {
   company      Company       @relation(fields: [companyId], references: [id])
   transactions Transaction[]
   users        User[]
+  memos        ProjectMemo[]
+  tasks        ProjectTask[]
 
   @@unique([name, companyId])
   @@index([companyId])
@@ -75,6 +82,13 @@ model User {
   auditLogs             PurchaseOrderAudit[]
   purchaseOrdersCreated PurchaseOrder[]      @relation("POCreatedBy")
   transactions          Transaction[]
+  memosCreated          ProjectMemo[]        @relation("MemoCreatedBy")
+  tasksCreated          ProjectTask[]        @relation("TaskCreatedBy")
+  tasksAssignedTo       ProjectTask[]        @relation("TaskAssignedTo")
+  tasksCompleted        ProjectTask[]        @relation("TaskCompletedBy")
+  voiceSessionsCreated  VoiceSession[]       @relation("VoiceSessionCreatedBy")
+  taskReminderEventsCreated TaskReminderEvent[] @relation("TaskReminderEventCreatedBy")
+  notificationsFor      AppNotification[]
   company               Company              @relation(fields: [companyId], references: [id])
   site                  Site?                @relation(fields: [siteId], references: [id])
 
@@ -102,6 +116,7 @@ model Account {
   site          Site?         @relation(fields: [siteId], references: [id])
   partnerBills  PartnerBill[]
   transactions  Transaction[]
+  tasks         ProjectTask[]
 
   @@index([companyId])
   @@map("accounts")
@@ -515,4 +530,142 @@ enum CustomerPackage {
   STRUCTURE
   LANDMARK
   DEMO
+}
+
+// My Work Module Models
+
+model ProjectMemo {
+  id              Int       @id @default(autoincrement())
+  companyId       Int
+  scope           String    @default("PERSONAL") // PERSONAL | PROJECT
+  siteId          Int?
+  title           String?
+  memoText        String
+  inputMode       String    @default("MANUAL") // MANUAL | VOICE
+  voiceSessionId  Int?
+  createdBy       Int
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+  
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  site            Site?     @relation(fields: [siteId], references: [id])
+  createdByUser   User      @relation("MemoCreatedBy", fields: [createdBy], references: [id])
+  voiceSession    VoiceSession? @relation(fields: [voiceSessionId], references: [id])
+
+  @@index([companyId])
+  @@index([companyId, createdBy])
+  @@index([companyId, siteId, createdAt])
+  @@index([companyId, scope])
+  @@map("project_memos")
+}
+
+model ProjectTask {
+  id              Int       @id @default(autoincrement())
+  companyId       Int
+  accountId       Int?      // Associated project/account
+  scope           String    @default("PERSONAL") // PERSONAL | PROJECT
+  siteId          Int?
+  title           String
+  description     String?
+  itemType        String    @default("TASK") // TASK | REMINDER
+  priority        String    @default("NORMAL") // LOW | NORMAL | HIGH
+  status          String    @default("OPEN") // OPEN | IN_PROGRESS | COMPLETED | CANCELLED
+  dueAt           DateTime
+  reminderAt      DateTime? // For reminders only
+  assignedTo      Int?
+  createdBy       Int
+  sourceMemoId    Int?
+  inputMode       String    @default("MANUAL") // MANUAL | VOICE
+  completedAt     DateTime?
+  completedBy     Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  account         Account?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  site            Site?        @relation(fields: [siteId], references: [id])
+  createdByUser   User         @relation("TaskCreatedBy", fields: [createdBy], references: [id])
+  assignedToUser  User?        @relation("TaskAssignedTo", fields: [assignedTo], references: [id])
+  completedByUser User?        @relation("TaskCompletedBy", fields: [completedBy], references: [id])
+  reminders       TaskReminderEvent[]
+  notifications   AppNotification[]
+
+  @@index([companyId])
+  @@index([companyId, accountId, dueAt])
+  @@index([companyId, assignedTo, dueAt, status])
+  @@index([companyId, createdBy, dueAt])
+  @@index([companyId, siteId, dueAt])
+  @@index([companyId, itemType, reminderAt, status])
+  @@map("project_tasks")
+}
+
+model VoiceSession {
+  id              Int       @id @default(autoincrement())
+  companyId       Int
+  createdBy       Int
+  storageReference String?
+  originalLanguage String? // en | ta | mixed
+  rawTranscript   String?
+  normalizedText  String?
+  extractedJson   Json?
+  status          String    @default("UPLOADED") // UPLOADED | TRANSCRIBED | EXTRACTED | FAILED
+  provider        String?
+  errorMessage    String?
+  createdAt       DateTime  @default(now())
+  processedAt     DateTime?
+  expiresAt       DateTime?
+
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdByUser   User      @relation("VoiceSessionCreatedBy", fields: [createdBy], references: [id])
+  memos           ProjectMemo[]
+
+  @@index([companyId])
+  @@index([companyId, createdBy, createdAt])
+  @@index([status])
+  @@map("voice_sessions")
+}
+
+model AppNotification {
+  id              Int       @id @default(autoincrement())
+  companyId       Int
+  userId          Int
+  notificationType String   // REMINDER_DUE | TASK_ASSIGNED
+  referenceType   String    // TASK | REMINDER
+  referenceId     Int
+  title           String
+  message         String?
+  isRead          Boolean   @default(false)
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task            ProjectTask @relation(fields: [referenceId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId, referenceType, referenceId, notificationType])
+  @@index([companyId])
+  @@index([userId])
+  @@index([isRead])
+  @@map("app_notifications")
+}
+
+model TaskReminderEvent {
+  id              Int       @id @default(autoincrement())
+  companyId       Int
+  taskId          Int
+  scheduledAt     DateTime
+  eventType       String    // CREATED | SNOOZED | FIRED | COMPLETED
+  createdBy       Int
+  createdAt       DateTime  @default(now())
+
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  task            ProjectTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdByUser   User      @relation("TaskReminderEventCreatedBy", fields: [createdBy], references: [id])
+
+  @@index([companyId])
+  @@index([taskId])
+  @@index([scheduledAt])
+  @@map("task_reminder_events")
 }

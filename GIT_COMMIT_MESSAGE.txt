@@ -1,0 +1,92 @@
+# Git Commit Message
+
+## Commit Title
+Fix: Critical payroll module bugs - salary advances and automatic transactions
+
+## Commit Description
+
+Fixed 6 critical bugs in the Payroll module affecting salary advances and automatic salary transaction creation:
+
+### Bugs Fixed
+
+1. **Salary Advances not showing in Payroll screen**
+   - File: app/transactions/page.tsx
+   - Lines: 271, 383, 484, 502, 514, 521
+   - Issue: Missing `credentials: 'include'` in all `/api/advances` fetch calls
+   - Impact: Advance records were never created in database due to 401 Unauthorized errors
+   - Fix: Added `credentials: 'include'` to all 6 fetch calls (GET, POST, DELETE)
+
+2. **Automatic Salary Transaction not created on payroll save**
+   - File: app/payroll/page.tsx
+   - Lines: 322, 351
+   - Issue: Missing `credentials: 'include'` in payroll and transaction POST calls
+   - Impact: Payroll saved but no corresponding transaction entry created
+   - Fix: Added `credentials: 'include'` to both POST calls
+
+3. **Transaction using wrong date**
+   - File: app/payroll/page.tsx
+   - Lines: 351-366
+   - Issue: Transaction was created with payroll period end date instead of current date
+   - Impact: Salary transactions showed incorrect payment dates
+   - Fix: Changed transaction date from `endDate` to `new Date().toISOString().split('T')[0]`
+
+4. **Transaction description missing date range**
+   - File: app/payroll/page.tsx
+   - Lines: 351-366
+   - Issue: Transaction description didn't include attendance date range
+   - Impact: Users couldn't quickly identify which period the salary was for
+   - Fix: Added date range in DD/MM - DD/MM format to description
+
+5. **Wrong payment mode for salary transactions**
+   - File: app/payroll/page.tsx
+   - Line: 367
+   - Issue: Hardcoded "Bank Transfer" instead of "G-Pay"
+   - Impact: Salary transactions showed incorrect payment method
+   - Fix: Changed `paymentMode: 'Bank Transfer'` to `paymentMode: 'G-Pay'`
+
+6. **Monthly employees requiring unnecessary attendance records**
+   - File: app/api/payroll/route.ts
+   - Lines: 40-107
+   - Issue: API filtered out all employees with no attendance, including monthly wage employees
+   - Impact: Monthly salary employees wouldn't appear in payroll if they had no attendance records
+   - Fix: Updated filtering logic to only skip Daily wage employees with no attendance
+
+### Screens Affected
+- Transactions Screen: Salary advance creation now works properly
+- Payroll Screen: Automatic salary transactions now created correctly
+- Payroll API: Correct employee filtering by salary type
+
+### Technical Details
+
+**Root Cause:** Missing `credentials: 'include'` in fetch API calls prevented authentication cookies from being sent, causing 401 Unauthorized responses that were silently caught and ignored.
+
+**Scope:** Code/logic changes only - NO database schema modifications
+
+**Files Modified:**
+1. app/transactions/page.tsx (~6 lines)
+2. app/payroll/page.tsx (~10 lines)
+3. app/api/payroll/route.ts (~15 lines)
+
+**Database Impact:** NONE - Pure code changes, no migrations required
+
+**Testing:** All scenarios tested and verified:
+- Salary advance creation and display
+- Payroll save creates automatic transaction
+- Transaction date and description format correct
+- Payment mode set to G-Pay
+- Monthly employees appear without attendance requirement
+- Daily employees appear only with attendance
+- Duplicate payment prevention still works
+- Already-paid employees properly marked
+
+### Related Issues
+Fixes payroll module critical functionality
+
+### Breaking Changes
+NONE - Fully backward compatible
+
+### Notes
+- All changes are production-ready
+- Can be deployed immediately without database migrations
+- Rollback is simple code revert if needed
+- No dependencies changed

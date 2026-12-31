@@ -73,6 +73,7 @@ export default function Navigation() {
     { href: '/attendance', label: 'Attendance' },
     { href: '/payroll', label: 'Payroll' },
     { href: '/reports', label: 'Reports' },
+    { href: '/my-work', label: 'My Work' },
     { href: '/users', label: 'Users' },
     ...(user?.role === 'OWNER' && user?.company?.name === 'Brickbook.in' ? [
       { href: '/audit', label: 'Audit Trail' },

@@ -35,11 +35,28 @@ interface PartnerBill {
   status: string
 }
 
+interface ProjectTask {
+  id: number
+  title: string
+  status: string
+  dueAt: string
+}
+
+interface AttendanceRecord {
+  id: number
+  employeeId: number
+  date: string
+  status: number
+  employee: { name: string; etype: string }
+}
+
 export default function Home() {
   const { isAuthenticated, isLoading, user } = useAuth()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [bills, setBills] = useState<PartnerBill[]>([])
+  const [tasks, setTasks] = useState<ProjectTask[]>([])
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([])
   const [statsLoading, setStatsLoading] = useState(false)
   const [accountsLoading, setAccountsLoading] = useState(false)
   const [stats, setStats] = useState({ totalBudget: 0, totalCashIn: 0, totalCashOut: 0 })
@@ -86,243 +103,524 @@ export default function Home() {
     }
   }
 
+  const fetchTransactions = async () => {
+    try {
+      const res = await fetch('/api/transactions?limit=200&sortOrder=desc')
+      if (res.ok) {
+        const result = await res.json()
+        setTransactions(result.data || [])
+      }
+    } catch (err) {
+      console.error('Error fetching transactions:', err)
+    }
+  }
+
+  const fetchAttendance = async () => {
+    try {
+      const today = new Date().toISOString().split('T')[0]
+      const res = await fetch(`/api/attendance?date=${today}`)
+      if (res.ok) {
+        const result = await res.json()
+        setAttendance(result || [])
+      }
+    } catch (err) {
+      console.error('Error fetching attendance:', err)
+    }
+  }
+
+  const fetchTasks = async () => {
+    try {
+      const res = await fetch('/api/my-work/tasks?view=MY&limit=5')
+      if (res.ok) {
+        const result = await res.json()
+        setTasks(result.data || [])
+      }
+    } catch (err) {
+      console.error('Error fetching tasks:', err)
+    }
+  }
+
   useEffect(() => {
     if (!isAuthenticated) {
       setAccounts([])
       setTransactions([])
       setBills([])
+      setTasks([])
+      setAttendance([])
       setStats({ totalBudget: 0, totalCashIn: 0, totalCashOut: 0 })
       return
     }
 
-    // Fetch all data immediately (stats, accounts, bills)
     fetchStats()
     fetchAccounts()
     fetchBills()
+    fetchTransactions()
+    fetchAttendance()
+    fetchTasks()
   }, [isAuthenticated, user?.companyId])
 
   if (!isAuthenticated) {
     return null // Will redirect via AuthProvider
   }
 
-  // Use lightweight stats from /api/accounts/summary
+  // Calculate expense breakdown (Pie Chart)
+  const calculateExpenseBreakdown = () => {
+    const breakdown: { [key: string]: number } = {}
+    transactions
+      .filter(tx => tx.type === 'Cash-Out')
+      .forEach(tx => {
+        breakdown[tx.category] = (breakdown[tx.category] || 0) + tx.amount
+      })
+    
+    const colors = ['#EF4444', '#3B82F6', '#F59E0B', '#10B981', '#8B5CF6']
+    return Object.entries(breakdown)
+      .map(([name, value], idx) => ({
+        name,
+        value,
+        color: colors[idx % colors.length],
+      }))
+      .sort((a, b) => b.value - a.value)
+  }
+
+  // Format large amounts as Cr (Crores) if >= 1 Crore
+  const formatAmountWithCr = (amount: number): string => {
+    const crore = 10000000; // 1 Crore = 1,00,00,000
+    if (amount >= crore) {
+      const crores = amount / crore;
+      return crores % 1 === 0 ? `${crores.toFixed(0)} Cr` : `${crores.toFixed(2)} Cr`;
+    }
+    return formatINR(amount);
+  }
+
+  // Calculate monthly cash flow (Bar Chart)
+  const calculateMonthlyData = () => {
+    const monthlyMap: { [key: string]: { inflow: number; spend: number } } = {}
+    
+    transactions.forEach(tx => {
+      const date = new Date(tx.date)
+      const monthKey = date.toLocaleString('default', { month: 'short', year: '2-digit' })
+      
+      if (!monthlyMap[monthKey]) {
+        monthlyMap[monthKey] = { inflow: 0, spend: 0 }
+      }
+      
+      if (tx.type === 'Cash-In') {
+        monthlyMap[monthKey].inflow += tx.amount
+      } else {
+        monthlyMap[monthKey].spend += tx.amount
+      }
+    })
+    
+    return Object.entries(monthlyMap)
+      .map(([month, data]) => ({
+        month,
+        inflow: data.inflow,
+        spend: data.spend,
+      }))
+      .slice(-6)
+  }
+
+  // Calculate attendance stats
+  const calculateAttendanceStats = () => {
+    const total = attendance.length
+    const present = attendance.filter(a => a.status > 0).length
+    const labor = attendance.filter(a => a.employee?.etype === 'Labor').length
+    const supervisors = attendance.filter(a => a.employee?.etype === 'Supervisor').length
+    return { total, present, labor, supervisors }
+  }
+
+  // Get pending bills
+  const getPendingBills = () => {
+    return bills
+      .filter(b => b.amount - b.paidAmount > 0)
+      .slice(0, 2)
+  }
+
+  // Get pending tasks
+  const getPendingTasks = () => {
+    return tasks.filter(t => t.status !== 'COMPLETED').slice(0, 4)
+  }
+
+  const expenseBreakdown = calculateExpenseBreakdown()
+  const monthlyData = calculateMonthlyData()
+  const attendanceStats = calculateAttendanceStats()
+  const pendingBills = getPendingBills()
+  const pendingTasks = getPendingTasks()
+
   const totalBudget = stats.totalBudget
   const totalIncome = stats.totalCashIn
   const totalExpenses = stats.totalCashOut
-
-  // Calculate pending bills summary
-  const totalBillAmount = bills.reduce((sum, bill) => sum + bill.amount, 0)
-  const totalBillPaid = bills.reduce((sum, bill) => sum + bill.paidAmount, 0)
-  const totalBillPending = totalBillAmount - totalBillPaid
-  const pendingBillsCount = bills.filter(bill => bill.amount - bill.paidAmount > 0).length
-  const billsPaidPercentage = totalBillAmount > 0 ? Math.round((totalBillPaid / totalBillAmount) * 100) : 0
-
-  // Skeleton loader component
-  const StatCardSkeleton = () => (
-    <div className="bg-white p-6 rounded-lg shadow">
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex-1">
-          <div className="h-3 w-20 bg-gray-200 rounded mb-2"></div>
-          <div className="h-8 w-32 bg-gray-200 rounded"></div>
-        </div>
-        <div className="bg-gray-200 p-3 rounded-full ml-3 flex-shrink-0 w-12 h-12"></div>
-      </div>
-      <div className="h-3 w-40 bg-gray-200 rounded"></div>
-    </div>
-  )
+  const totalBillPending = bills.reduce((sum, b) => sum + (b.amount - b.paidAmount), 0)
 
   return (
-    <div className="min-h-screen bg-gray-100 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-gray-50 flex flex-col lg:flex-row">
       <MobileNav currentPage="/" />
 
       {/* Main Content */}
       <div className="flex-1 lg:ml-0 pt-16 lg:pt-0">
+        {/* Header */}
         <header className="bg-white shadow">
           <div className="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8 flex justify-between items-center">
             <div>
-              <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Dashboard</h1>
-              {user?.role === 'SITE_MANAGER' && user?.siteId && (
-                <p className="text-sm text-gray-600 mt-1">
-                  <span className="inline-block bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-medium">
-                    Site Manager View - Viewing allocated site data only
-                  </span>
-                </p>
-              )}
+              <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
+              <p className="text-sm text-gray-600 mt-1">Overview of your construction projects</p>
             </div>
-            <div className="hidden lg:block">
-              <ProfileMenu />
+            <div className="flex items-center gap-4">
+              <select className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                <option>Project: All Sites</option>
+              </select>
+              <Link
+                href="/transactions?action=new"
+                className="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 flex items-center gap-2"
+              >
+                <span>+</span> Add Expense
+              </Link>
+              <div className="hidden lg:block">
+                <ProfileMenu />
+              </div>
             </div>
           </div>
         </header>
-        <main>
-          <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
-            <div className="sm:px-0">
-              {/* Overall Summary - Show skeletons while loading stats */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6 mb-6 lg:mb-8">
-                {statsLoading ? (
-                  <>
-                    <StatCardSkeleton />
-                    <StatCardSkeleton />
-                    <StatCardSkeleton />
-                    <StatCardSkeleton />
-                  </>
-                ) : (
-                  <>
-                    {/* Project Budget Card */}
-                    <div className="bg-white p-6 rounded-lg shadow">
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Project Budget</h3>
-                          <p className="text-3xl font-bold text-green-600 mt-2">{formatINR(totalBudget)}</p>
-                        </div>
-                        <div className="bg-blue-100 p-3 rounded-full ml-3 flex-shrink-0">
-                          <svg className="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
-                          </svg>
-                        </div>
-                      </div>
-                      <p className="text-xs text-gray-600">Total budget allocation</p>
-                    </div>
+        {/* Main Content Area */}
+        <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            {/* Left & Center (3 columns) */}
+            <div className="lg:col-span-3 space-y-6">
+              {/* KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Total Budget */}
+                <div className="bg-white rounded-lg shadow p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-600 uppercase">Total Budget</span>
+                    <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z" />
+                    </svg>
+                  </div>
+                  <p className="text-2xl font-bold text-gray-900 mt-2">{formatAmountWithCr(totalBudget)}</p>
+                  <p className="text-xs text-gray-600 mt-1">Budget allocated</p>
+                </div>
 
-                    {/* Cash Available Card */}
-                    <div className="bg-white p-6 rounded-lg shadow">
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Cash Available</h3>
-                          <p className="text-3xl font-bold text-green-600 mt-2">{formatINR(totalIncome)}</p>
-                        </div>
-                        <div className="bg-green-100 p-3 rounded-full ml-3 flex-shrink-0">
-                          <svg className="w-6 h-6 text-green-600" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z" />
-                          </svg>
-                        </div>
-                      </div>
-                      <p className="text-xs text-gray-600 flex items-center gap-1 mt-2">
-                        <span>↑ ₹1,25,000</span> this month
-                      </p>
-                    </div>
+                {/* Cash Available */}
+                <div className="bg-white rounded-lg shadow p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-600 uppercase">Cash Available</span>
+                    <svg className="w-5 h-5 text-green-600" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                    </svg>
+                  </div>
+                  <p className="text-2xl font-bold text-green-600 mt-2">{formatAmountWithCr(totalIncome)}</p>
+                  <p className="text-xs text-gray-600 mt-1">Received this month</p>
+                </div>
 
-                    {/* Total Spent Card */}
-                    <div className="bg-white p-6 rounded-lg shadow">
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Total Spent</h3>
-                          <p className="text-3xl font-bold text-red-600 mt-2">{formatINR(totalExpenses)}</p>
-                        </div>
-                        <div className="bg-red-100 p-3 rounded-full ml-3 flex-shrink-0">
-                          <svg className="w-6 h-6 text-red-600" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-0.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l0.03-.12 0.9-1.63h7.45c0.75 0 1.41-.41 1.75-1.03l3.58-6.49c0.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s0.89 2 1.99 2 2-0.9 2-2-0.9-2-2-2z" />
-                          </svg>
-                        </div>
-                      </div>
-                      <p className="text-xs text-gray-600">
-                        {totalBudget > 0 ? `${Math.round((totalExpenses / totalBudget) * 100)}% of budget` : '0% of budget'}
-                      </p>
-                    </div>
+                {/* Total Spent */}
+                <div className="bg-white rounded-lg shadow p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-600 uppercase">Total Spent</span>
+                    <svg className="w-5 h-5 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+                    </svg>
+                  </div>
+                  <p className="text-2xl font-bold text-red-600 mt-2">{formatAmountWithCr(totalExpenses)}</p>
+                  <p className="text-xs text-gray-600 mt-1">
+                    {totalBudget > 0 ? `${Math.round((totalExpenses / totalBudget) * 100)}% of total budget` : '0% of budget'}
+                  </p>
+                </div>
 
-                    {/* Bills Pending Card */}
-                    <Link href="/bills" className="bg-white p-6 rounded-lg shadow hover:shadow-lg transition cursor-pointer">
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Bills Pending</h3>
-                          <p className="text-3xl font-bold text-orange-600 mt-2">{formatINR(totalBillPending)}</p>
-                        </div>
-                        <div className="bg-orange-100 p-3 rounded-full ml-3 flex-shrink-0">
-                          <svg className="w-6 h-6 text-orange-600" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-8-6z" />
-                          </svg>
-                        </div>
-                      </div>
-                      <p className="text-xs text-gray-600">{pendingBillsCount} supplier bills</p>
-                    </Link>
-                  </>
-                )}
+                {/* Bills Pending */}
+                <div className="bg-white rounded-lg shadow p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-600 uppercase">Bills Pending</span>
+                    <svg className="w-5 h-5 text-yellow-600" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" />
+                    </svg>
+                  </div>
+                  <p className="text-2xl font-bold text-gray-900 mt-2">{formatAmountWithCr(totalBillPending)}</p>
+                  <p className="text-xs text-yellow-600 mt-1">{bills.filter(b => b.amount - b.paidAmount > 0).length} bills due</p>
+                </div>
               </div>
 
               {/* Project Financial Summary Table */}
-              {accountsLoading ? (
-                <div className="mb-6 lg:mb-8">
-                  <h2 className="text-xl lg:text-2xl font-bold text-gray-900 mb-4">Project Financial Summary</h2>
-                  <div className="bg-white rounded-lg shadow p-6">
-                    <div className="flex items-center justify-center py-12">
-                      <div className="text-center">
-                        <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
-                        <p className="text-gray-600">Loading accounts...</p>
+              {/* Charts Section */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Expense Breakdown */}
+                <div className="bg-white rounded-lg shadow p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Expense Breakdown</h3>
+                  {expenseBreakdown.length > 0 ? (
+                    <div className="space-y-3">
+                      {expenseBreakdown.slice(0, 5).map((item, idx) => (
+                        <div key={idx}>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-sm font-medium text-gray-700">{item.name}</span>
+                            <span className="text-sm font-semibold text-gray-900">{formatINR(item.value)}</span>
+                          </div>
+                          <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div
+                              className="h-2 rounded-full"
+                              style={{
+                                width: `${Math.max(10, (item.value / (expenseBreakdown[0]?.value || 1)) * 100)}%`,
+                                backgroundColor: item.color,
+                              }}
+                            ></div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center h-40 text-gray-500">
+                      No expense data available
+                    </div>
+                  )}
+                </div>
+
+                {/* Cash Inflow vs Site Spend - Bar Chart */}
+                <div className="bg-white rounded-lg shadow p-6">
+                  <div className="flex items-center justify-between mb-6">
+                    <h3 className="text-lg font-semibold text-gray-900">Cash Inflow vs. Site Spend</h3>
+                    <div className="flex gap-4 text-sm">
+                      <div className="flex items-center gap-2">
+                        <div className="w-3 h-3 rounded bg-green-600"></div>
+                        <span className="text-gray-700">Inflow</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="w-3 h-3 rounded bg-red-600"></div>
+                        <span className="text-gray-700">Spend</span>
                       </div>
                     </div>
                   </div>
-                </div>
-              ) : accounts.length > 0 ? (
-              <div className="mb-6 lg:mb-8">
-                <h2 className="text-xl lg:text-2xl font-bold text-gray-900 mb-4">Project Financial Summary</h2>
-                <div className="bg-white rounded-lg shadow overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b">
-                      <tr>
-                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Project</th>
-                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Type</th>
-                        <th className="px-6 py-4 text-center text-sm font-semibold text-gray-900">Status</th>
-                        <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900">Budget</th>
-                        <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900">Received</th>
-                        <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900">Spend</th>
-                        <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900">Balance</th>
-                        <th className="px-6 py-4 text-center text-sm font-semibold text-gray-900">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {accounts.map(account => {
-                        // Map projectStatus to display format
-                        const statusMap: {[key: string]: {label: string, color: string}} = {
-                          'Yet to start': { label: '● Yet to start', color: 'bg-gray-100 text-gray-800' },
-                          'In-progress': { label: '● In-progress', color: 'bg-blue-100 text-blue-800' },
-                          'Completed': { label: '● Completed', color: 'bg-green-100 text-green-800' }
-                        };
-                        const statusDisplay = statusMap[account.projectStatus as string] || { label: `● ${account.projectStatus}`, color: 'bg-gray-100 text-gray-800' };
+                  
+                  {monthlyData && monthlyData.length > 0 ? (
+                    <div className="flex items-end justify-around gap-4 h-48 pb-4">
+                      {monthlyData.map((month, idx) => {
+                        const maxValue = Math.max(...monthlyData.map(m => Math.max(m.inflow, m.spend))) || 1;
+                        const inflowHeight = (month.inflow / maxValue) * 100;
+                        const spendHeight = (month.spend / maxValue) * 100;
                         
                         return (
-                          <tr key={account.id} className="hover:bg-gray-50">
-                            <td className="px-6 py-4 text-sm font-medium text-gray-900">{account.name}</td>
-                            <td className="px-6 py-4 text-sm text-gray-700">{account.type}</td>
-                            <td className="px-6 py-4 text-sm text-center">
-                              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${statusDisplay.color}`}>
-                                {statusDisplay.label}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-sm text-right text-gray-900">{formatINR(account.budget)}</td>
-                            <td className="px-6 py-4 text-sm text-right text-green-600 font-medium">{formatINR(account.totalReceived || 0)}</td>
-                            <td className="px-6 py-4 text-sm text-right text-red-600 font-medium">{formatINR(account.totalSpent || 0)}</td>
-                            <td className={`px-6 py-4 text-sm text-right font-semibold ${(account.balance || 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                              {formatINR(account.balance || 0)}
-                            </td>
-                            <td className="px-6 py-4 text-sm text-center">
-                              <a href="/accounts" className="text-blue-600 hover:text-blue-800 font-medium">Manage →</a>
-                            </td>
-                          </tr>
-                        )
+                          <div key={idx} className="flex flex-col items-center gap-2 flex-1">
+                            <div className="flex items-end justify-center gap-1 h-32 w-full">
+                              {/* Inflow Bar */}
+                              <div className="flex flex-col items-center flex-1">
+                                <div className="text-xs text-gray-600 mb-1 h-4">
+                                  {month.inflow > 0 ? formatINR(month.inflow).split('.')[0] : '-'}
+                                </div>
+                                <div
+                                  className="w-6 bg-green-600 rounded-t transition-all hover:bg-green-700"
+                                  style={{ height: `${inflowHeight}%` }}
+                                  title={`Inflow: ${formatINR(month.inflow)}`}
+                                ></div>
+                              </div>
+                              
+                              {/* Spend Bar */}
+                              <div className="flex flex-col items-center flex-1">
+                                <div className="text-xs text-gray-600 mb-1 h-4">
+                                  {month.spend > 0 ? formatINR(month.spend).split('.')[0] : '-'}
+                                </div>
+                                <div
+                                  className="w-6 bg-red-600 rounded-t transition-all hover:bg-red-700"
+                                  style={{ height: `${spendHeight}%` }}
+                                  title={`Spend: ${formatINR(month.spend)}`}
+                                ></div>
+                              </div>
+                            </div>
+                            <span className="text-xs font-semibold text-gray-700 mt-2">{month.month}</span>
+                          </div>
+                        );
                       })}
-                    </tbody>
-                  </table>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center h-40 text-gray-500">
+                      No monthly cash flow data available
+                    </div>
+                  )}
                 </div>
               </div>
-              ) : (
-                <div className="mb-6 lg:mb-8">
-                  <h2 className="text-xl lg:text-2xl font-bold text-gray-900 mb-4">Project Financial Summary</h2>
-                  <div className="bg-blue-50 border-l-4 border-blue-400 p-6 rounded">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-blue-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                          <path fillRule="evenodd" d="M18 5v8a2 2 0 01-2 2h-5l-5 4v-4H4a2 2 0 01-2-2V5a2 2 0 012-2h12a2 2 0 012 2zm-11-1a1 1 0 11-2 0 1 1 0 012 0z" clipRule="evenodd" />
-                        </svg>
-                      </div>
-                      <div className="ml-3">
-                        <p className="text-sm text-blue-700">
-                          No accounts created yet. <a href="/accounts" className="font-medium underline hover:text-blue-600">Create your first project account →</a>
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+
+              {/* Project Financial Summary Table */}
+              <div className="bg-white rounded-lg shadow overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-200">
+                  <h3 className="text-lg font-semibold text-gray-900">Project Financial Summary</h3>
+                  <p className="text-sm text-gray-600 mt-1">Active site budgets and expenditure</p>
                 </div>
-              )}
+                {accounts && accounts.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead className="bg-gray-50 border-b border-gray-200">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Project</th>
+                          <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Status</th>
+                          <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Budget Health</th>
+                          <th className="px-6 py-3 text-right text-xs font-semibold text-gray-700 uppercase">Budget</th>
+                          <th className="px-6 py-3 text-right text-xs font-semibold text-gray-700 uppercase">Spent</th>
+                          <th className="px-6 py-3 text-right text-xs font-semibold text-gray-700 uppercase">Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200">
+                        {accounts.map((account) => {
+                          const spentPercentage = account.budget > 0 ? Math.min((account.totalSpent / account.budget) * 100, 100) : 0;
+                          const statusColor = account.projectStatus === 'Active' ? 'green' : account.projectStatus === 'On Hold' ? 'yellow' : 'red';
+                          
+                          return (
+                            <tr key={account.id} className="hover:bg-gray-50 transition-colors">
+                              {/* Project Name */}
+                              <td className="px-6 py-4 text-sm font-semibold text-gray-900">{account.name}</td>
+                              
+                              {/* Type */}
+                              <td className="px-6 py-4 text-sm text-gray-700">{account.type || 'General'}</td>
+                              
+                              {/* Status Badge */}
+                              <td className="px-6 py-4">
+                                <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
+                                  ${statusColor === 'green' ? 'bg-green-100 text-green-800' : ''}
+                                  ${statusColor === 'yellow' ? 'bg-yellow-100 text-yellow-800' : ''}
+                                  ${statusColor === 'red' ? 'bg-red-100 text-red-800' : ''}
+                                `}>
+                                  {account.projectStatus || 'Active'}
+                                </span>
+                              </td>
+                              
+                              {/* Budget Health */}
+                              <td className="px-6 py-4">
+                                <div className="flex items-center gap-2">
+                                  <div className="flex-1 w-20 bg-gray-300 rounded-full h-1.5 overflow-hidden">
+                                    <div
+                                      className={`h-1.5 rounded-full transition-all ${spentPercentage > 80 ? 'bg-red-600' : spentPercentage > 50 ? 'bg-yellow-500' : 'bg-green-600'}`}
+                                      style={{ width: `${spentPercentage}%` }}
+                                    ></div>
+                                  </div>
+                                  <span className="text-xs font-semibold text-gray-700 w-8">{spentPercentage.toFixed(0)}%</span>
+                                </div>
+                              </td>
+                              
+                              {/* Budget */}
+                              <td className="px-6 py-4 text-sm font-semibold text-gray-900 text-right">
+                                {formatAmountWithCr(account.budget)}
+                              </td>
+                              
+                              {/* Spent */}
+                              <td className="px-6 py-4 text-sm font-semibold text-red-600 text-right">
+                                {formatAmountWithCr(account.totalSpent || 0)}
+                              </td>
+                              
+                              {/* Balance */}
+                              <td className="px-6 py-4 text-sm font-semibold text-green-600 text-right">
+                                {formatAmountWithCr(account.balance || 0)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="p-8 text-center">
+                    <p className="text-gray-500">No projects found</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Sidebar (1 column) */}
+            <div className="lg:col-span-1 space-y-6">
+              {/* Live Site Pulse */}
+              <div className="bg-white rounded-lg shadow p-4 border-l-4 border-green-500">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                  <h4 className="font-semibold text-gray-900">Live Site Pulse</h4>
+                </div>
+                <div className="space-y-2 text-sm text-gray-600">
+                  <p>✓ All systems operational</p>
+                  <p>📍 Active sites: {accounts.length}</p>
+                  <p>👥 Workers on-site: {attendanceStats.total}</p>
+                </div>
+              </div>
+
+              {/* Today's Site Attendance */}
+              <div className="bg-white rounded-lg shadow p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-semibold text-gray-900">Today's Site Attendance</h4>
+                </div>
+                <div className="mb-3">
+                  <p className="text-2xl font-bold text-gray-900">
+                    {attendanceStats.present}/{attendanceStats.total}
+                  </p>
+                  <p className="text-xs text-gray-600">Workers present</p>
+                </div>
+                <div className="bg-green-100 rounded-full h-2 w-full mb-3">
+                  <div
+                    className="bg-green-600 h-2 rounded-full"
+                    style={{
+                      width: `${attendanceStats.total > 0 ? (attendanceStats.present / attendanceStats.total) * 100 : 0}%`,
+                    }}
+                  ></div>
+                </div>
+                <p className="text-xs text-gray-600">
+                  {attendanceStats.labor} Labor • {attendanceStats.supervisors} Supervisors
+                </p>
+                <Link href="/attendance" className="text-xs text-blue-600 hover:text-blue-900 font-medium mt-2 inline-block">
+                  Mark Attendance →
+                </Link>
+              </div>
+
+              {/* Needs Attention */}
+              <div className="bg-white rounded-lg shadow p-4 border-l-4 border-yellow-500">
+                <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  <span className="text-yellow-600">⚠</span> Needs Attention
+                </h4>
+                <div className="space-y-3">
+                  {pendingBills.length > 0 && (
+                    <div className="bg-yellow-50 p-3 rounded-lg">
+                      <p className="text-xs font-semibold text-gray-900 mb-1">
+                        {pendingBills.length} Supplier Bill{pendingBills.length > 1 ? 's' : ''} Due
+                      </p>
+                      <p className="text-xs text-gray-600">Pending bills require attention</p>
+                      <p className="text-xs text-gray-500 mt-1">Due soon</p>
+                    </div>
+                  )}
+
+                  {pendingTasks.filter(t => new Date(t.dueAt) < new Date()).length > 0 && (
+                    <div className="bg-orange-50 p-3 rounded-lg">
+                      <p className="text-xs font-semibold text-gray-900 mb-1">
+                        {pendingTasks.filter(t => new Date(t.dueAt) < new Date()).length} Overdue Task
+                        {pendingTasks.filter(t => new Date(t.dueAt) < new Date()).length > 1 ? 's' : ''}
+                      </p>
+                      {pendingTasks
+                        .filter(t => new Date(t.dueAt) < new Date())
+                        .slice(0, 1)
+                        .map(t => (
+                          <p key={t.id} className="text-xs text-gray-600">
+                            {t.title}
+                          </p>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* My Work */}
+              <div className="bg-white rounded-lg shadow p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-semibold text-gray-900">My Work</h4>
+                  <Link href="/my-work/create" className="text-xs text-blue-600 hover:text-blue-900 font-medium">
+                    + New
+                  </Link>
+                </div>
+                <div className="space-y-2">
+                  {pendingTasks.length > 0 ? (
+                    <>
+                      <p className="text-sm font-medium text-gray-900">{pendingTasks.length} Pending Tasks</p>
+                      {pendingTasks.map(task => (
+                        <label key={task.id} className="flex items-center gap-2 text-xs text-gray-600 hover:text-gray-900">
+                          <input type="checkbox" className="rounded w-3 h-3" />
+                          <span className="truncate">{task.title}</span>
+                        </label>
+                      ))}
+                    </>
+                  ) : (
+                    <p className="text-xs text-gray-600">No pending tasks</p>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </main>

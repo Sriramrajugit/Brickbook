@@ -1,38 +1,215 @@
 {
-  "version": "2.0.0",
-  "tasks": [
-    {
-      "label": "Start Dev Server",
-      "type": "shell",
-      "command": "npm run dev",
-      "isBackground": true,
-      "problemMatcher": {
-        "pattern": {
-          "regexp": "^$",
-          "file": 1,
-          "location": 2,
-          "message": 3
-        },
-        "background": {
-          "activeOnStart": true,
-          "beginsPattern": "Starting...",
-          "endsPattern": "Ready in"
-        }
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated"
-      }
-    },
-    {
-      "label": "Run Audit",
-      "type": "shell",
-      "command": ".\\scripts\\test-web-audit.ps1",
-      "dependsOn": [],
-      "presentation": {
-        "reveal": "always",
-        "panel": "new"
-      }
-    }
-  ]
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Start Dev Server",
+			"type": "shell",
+			"command": "npm run dev",
+			"isBackground": true,
+			"problemMatcher": {
+				"pattern": {
+					"regexp": "^$",
+					"file": 1,
+					"location": 2,
+					"message": 3
+				},
+				"background": {
+					"activeOnStart": true,
+					"beginsPattern": "Starting...",
+					"endsPattern": "Ready in"
+				}
+			},
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated"
+			}
+		},
+		{
+			"label": "Run Audit",
+			"type": "shell",
+			"command": ".\\scripts\\test-web-audit.ps1",
+			"dependsOn": [],
+			"presentation": {
+				"reveal": "always",
+				"panel": "new"
+			}
+		},
+		{
+			"label": "Inspect Android setup",
+			"type": "shell",
+			"command": "cd mobile_app && git status --short --branch && echo ---ANDROID--- && where flutter && flutter --version && echo ---GRADLE--- && dir /s /b *.gradle *.gradle.kts gradle.properties 2>nul && echo ---ACTIVITIES--- && findstr /s /n /i \"class MainActivity package applicationId namespace\" android\\*.kt android\\*.java android\\*.gradle android\\*.gradle.kts 2>nul",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Inspect Android setup v2",
+			"type": "shell",
+			"command": "Set-Location mobile_app; git status --short --branch; Write-Output '---ANDROID---'; Get-Command flutter -ErrorAction SilentlyContinue; flutter --version; Write-Output '---GRADLE---'; Get-ChildItem -Recurse -File -Include *.gradle,*.gradle.kts,gradle.properties | Select-Object -ExpandProperty FullName; Write-Output '---ACTIVITIES---'; Get-ChildItem android -Recurse -File -Include *.kt,*.java,*.gradle,*.gradle.kts | Select-String -Pattern 'class MainActivity|^package |applicationId|namespace'",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Create local upload signing",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; Set-Location mobile_app; $brickbook = Join-Path $HOME '.brickbook'; New-Item -ItemType Directory -Force $brickbook | Out-Null; $keystore = Join-Path $brickbook 'upload-keystore.jks'; $properties = Join-Path $brickbook 'key.properties'; $password = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 } | ForEach-Object { [byte]$_ })); if (-not (Test-Path $keystore)) { keytool -genkeypair -v -keystore $keystore -storetype JKS -storepass $password -keypass $password -alias brickbook-upload -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=BrickBook, OU=Mobile, O=BrickBook, L=Unknown, ST=Unknown, C=IN' | Out-Null }; @(\"storeFile=$keystore\",\"storePassword=$password\",\"keyAlias=brickbook-upload\",\"keyPassword=$password\") | Set-Content -Path $properties -Encoding UTF8; Write-Output \"Keystore created/available: $keystore\"; Write-Output \"Signing properties created: $properties\"; Write-Output 'Certificate fingerprint:'; keytool -list -v -keystore $keystore -storepass $password -alias brickbook-upload | Select-String 'Owner:|SHA256:'",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Create local upload signing v2",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; Set-Location mobile_app; $brickbook = Join-Path $HOME '.brickbook'; New-Item -ItemType Directory -Force $brickbook | Out-Null; $keystore = Join-Path $brickbook 'upload-keystore.jks'; $properties = Join-Path $brickbook 'key.properties'; $password = [Convert]::ToBase64String((1..32 | ForEach-Object { [byte](Get-Random -Maximum 256) })); if (-not (Test-Path $keystore)) { keytool -genkeypair -v -keystore $keystore -storetype JKS -storepass $password -keypass $password -alias brickbook-upload -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=BrickBook, OU=Mobile, O=BrickBook, L=Unknown, ST=Unknown, C=IN' | Out-Null }; Set-Content -Path $properties -Encoding UTF8 -Value @(( 'storeFile=' + $keystore ),( 'storePassword=' + $password ),( 'keyAlias=brickbook-upload' ),( 'keyPassword=' + $password )); Write-Output ('Keystore created/available: ' + $keystore); Write-Output ('Signing properties created: ' + $properties); Write-Output 'Certificate fingerprint:'; keytool -list -v -keystore $keystore -storepass $password -alias brickbook-upload | Select-String 'Owner:|SHA256:'",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Locate Java tools",
+			"type": "shell",
+			"command": "Write-Output ('JAVA_HOME=' + $env:JAVA_HOME); Get-Command java -ErrorAction SilentlyContinue; Get-ChildItem 'C:\\Program Files\\Android','C:\\Program Files\\Java','C:\\Program Files\\Eclipse Adoptium' -Filter keytool.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Create local upload signing v3",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; Set-Location mobile_app; $keytool = 'C:\\Program Files\\Android\\Android Studio\\jbr\\bin\\keytool.exe'; $brickbook = Join-Path $HOME '.brickbook'; New-Item -ItemType Directory -Force $brickbook | Out-Null; $keystore = Join-Path $brickbook 'upload-keystore.jks'; $properties = Join-Path $brickbook 'key.properties'; $password = [Convert]::ToBase64String((1..32 | ForEach-Object { [byte](Get-Random -Maximum 256) })); if (-not (Test-Path $keystore)) { & $keytool -genkeypair -v -keystore $keystore -storetype JKS -storepass $password -keypass $password -alias brickbook-upload -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=BrickBook, OU=Mobile, O=BrickBook, L=Unknown, ST=Unknown, C=IN' | Out-Null }; Set-Content -Path $properties -Encoding UTF8 -Value @(( 'storeFile=' + $keystore ),( 'storePassword=' + $password ),( 'keyAlias=brickbook-upload' ),( 'keyPassword=' + $password )); Write-Output ('Keystore created/available: ' + $keystore); Write-Output ('Signing properties created: ' + $properties); Write-Output 'Certificate fingerprint:'; & $keytool -list -v -keystore $keystore -storepass $password -alias brickbook-upload | Select-String 'Owner:|SHA256:'",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build signed Flutter releases",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; Set-Location mobile_app; $properties = Join-Path $HOME '.brickbook\\key.properties'; Get-Content $properties | Set-Content -Path $properties -Encoding ASCII; flutter build apk --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build apk --release failed' }; flutter build appbundle --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build appbundle --release failed' }; Write-Output 'APK and AAB release builds succeeded.'; Get-Item build\\app\\outputs\\flutter-apk\\app-release.apk,build\\app\\outputs\\bundle\\release\\app-release.aab | Select-Object FullName,Length,LastWriteTime",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build signed Flutter releases v2",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; Set-Location mobile_app; $properties = Join-Path $HOME '.brickbook\\key.properties'; $lines = Get-Content $properties; [System.IO.File]::WriteAllLines($properties, $lines, [System.Text.Encoding]::ASCII); flutter build apk --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build apk --release failed' }; flutter build appbundle --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build appbundle --release failed' }; Write-Output 'APK and AAB release builds succeeded.'; Get-Item build\\app\\outputs\\flutter-apk\\app-release.apk,build\\app\\outputs\\bundle\\release\\app-release.aab | Select-Object FullName,Length,LastWriteTime",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build signed Flutter releases v3",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; Set-Location mobile_app; flutter build apk --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build apk --release failed' }; flutter build appbundle --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build appbundle --release failed' }; Write-Output 'APK and AAB release builds succeeded.'; Get-Item build\\app\\outputs\\flutter-apk\\app-release.apk,build\\app\\outputs\\bundle\\release\\app-release.aab | Select-Object FullName,Length,LastWriteTime",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Normalize signing properties",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; $properties = Join-Path $HOME '.brickbook\\key.properties'; $lines = Get-Content $properties; $lines[0] = $lines[0].Replace('\\','/'); [System.IO.File]::WriteAllLines($properties, $lines, [System.Text.Encoding]::ASCII); Write-Output ('Normalized signing properties at ' + $properties)",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build signed Flutter releases v4",
+			"type": "shell",
+			"command": "$ErrorActionPreference='Stop'; Set-Location mobile_app; flutter build apk --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build apk --release failed' }; flutter build appbundle --release; if ($LASTEXITCODE -ne 0) { throw 'flutter build appbundle --release failed' }; Write-Output 'APK and AAB release builds succeeded.'; Get-Item build\\app\\outputs\\flutter-apk\\app-release.apk,build\\app\\outputs\\bundle\\release\\app-release.aab | Select-Object FullName,Length,LastWriteTime",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify release outputs and status",
+			"type": "shell",
+			"command": "Set-Location mobile_app; Write-Output '---GIT STATUS---'; git status --short; Write-Output '---RELEASE ARTIFACTS---'; Get-ChildItem build\\app\\outputs\\flutter-apk\\app-release.apk,build\\app\\outputs\\bundle\\release\\app-release.aab -ErrorAction SilentlyContinue | Select-Object FullName,Length,LastWriteTime; Write-Output '---ANDROID SIGNER---'; Get-ChildItem 'C:\\Android\\Sdk\\build-tools','C:\\Users\\User\\AppData\\Local\\Android\\Sdk\\build-tools' -Filter apksigner.bat -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName; Write-Output '---KEY FINGERPRINT---'; $properties = Join-Path $HOME '.brickbook\\key.properties'; $lines = Get-Content $properties; $store = ($lines | Where-Object { $_ -like 'storeFile=*' }).Substring(10); $pass = ($lines | Where-Object { $_ -like 'storePassword=*' }).Substring(14); & 'C:\\Program Files\\Android\\Android Studio\\jbr\\bin\\keytool.exe' -list -v -keystore $store -storepass $pass -alias brickbook-upload | Select-String 'SHA256:'",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Inspect task file change",
+			"type": "shell",
+			"command": "Set-Location mobile_app; git diff -- ..\\.vscode\\tasks.json",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Create API Directories",
+			"type": "shell",
+			"command": "node",
+			"args": [
+				"-e",
+				"import('fs').then(m=>{'C:/My Data/Workspace/Ledger/app/api/my-work/tasks/[id]/complete/snooze'.split('/').reduce((p,d)=>{const path=p+'/'+d;!m.existsSync(path)&&m.mkdirSync(path);return path;});console.log('Done')})"
+			]
+		},
+		{
+			"label": "Setup MyWork API Dirs",
+			"type": "shell",
+			"command": "node setup-mywork-api.mjs"
+		},
+		{
+			"label": "Create Status Dir",
+			"type": "shell",
+			"command": "node -e \"import fs from 'fs'; const dir = 'C:/My Data/Workspace/Ledger/app/api/my-work/tasks/[id]/status'; fs.mkdirSync(dir, {recursive: true}); console.log('Created:', dir)\""
+		},
+		{
+			"label": "Create Database Tables",
+			"type": "shell",
+			"command": "npx prisma migrate dev --name init_my_work_module",
+			"isBackground": false
+		},
+		{
+			"label": "Run Migration",
+			"type": "shell",
+			"command": "npx prisma migrate dev --name init_my_work_tables",
+			"isBackground": false
+		},
+		{
+			"label": "Sync Database Schema",
+			"type": "shell",
+			"command": "npx prisma db push",
+			"isBackground": false
+		},
+		{
+			"label": "Sync Database Schema Force",
+			"type": "shell",
+			"command": "echo y | npx prisma db push",
+			"isBackground": false
+		},
+		{
+			"label": "Sync Database with Accept Data Loss",
+			"type": "shell",
+			"command": "npx prisma db push --accept-data-loss",
+			"isBackground": false
+		},
+		{
+			"label": "Open Prisma Studio",
+			"type": "shell",
+			"command": "npx prisma studio",
+			"isBackground": true
+		},
+		{
+			"label": "Seed Database",
+			"type": "shell",
+			"command": "npx prisma db seed",
+			"isBackground": false
+		},
+		{
+			"label": "Run Seed Local",
+			"type": "shell",
+			"command": "npm run seed:local",
+			"isBackground": false
+		},
+		{
+			"label": "Clean Build",
+			"type": "shell",
+			"command": "npm run clean && npm run build",
+			"isBackground": false
+		},
+		{
+			"label": "Clean and Dev",
+			"type": "shell",
+			"command": "rm -r .next ; npm run dev",
+			"isBackground": true
+		},
+		{
+			"label": "Run requested Prisma migration",
+			"type": "shell",
+			"command": "npx prisma migrate dev --name add_account_id_to_project_tasks",
+			"isBackground": false,
+			"problemMatcher": []
+		}
+	]
 }

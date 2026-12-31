@@ -80,6 +80,7 @@ export default function MobileNav({ currentPage }: MobileNavProps) {
     { href: '/attendance', label: 'Attendance', icon: '📅' },
     { href: '/payroll', label: 'Payroll', icon: '💵' },
     { href: '/reports', label: 'Reports', icon: '📈' },
+    { href: '/my-work', label: 'My Work', icon: '📝' },
   ]
 
   const masterItems = [
@@ -171,7 +172,7 @@ export default function MobileNav({ currentPage }: MobileNavProps) {
             </Link>
           ))}
           
-          {/* Master Menu - Only for OWNER */}
+          {/* Setup Menu - Only for OWNER */}
           {user?.role === 'OWNER' && (
           <div>
             <button
@@ -182,7 +183,7 @@ export default function MobileNav({ currentPage }: MobileNavProps) {
             >
               <span>
                 <span className="mr-2">⚙️</span>
-                Master
+                Setup
               </span>
               <svg
                 className={`w-4 h-4 transform transition-transform ${masterExpanded ? 'rotate-180' : ''}`}

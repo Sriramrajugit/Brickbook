@@ -154,6 +154,12 @@ export async function DELETE(
       );
     }
 
+    // Delete any advances linked to this transaction first (e.g., Salary Advances)
+    await prisma.advance.deleteMany({
+      where: { transactionId: parseInt(params.id) }
+    });
+
+    // Then delete the transaction
     await prisma.transaction.delete({
       where: { id: parseInt(params.id) }
     });

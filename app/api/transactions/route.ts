@@ -378,8 +378,15 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
+    const transactionId = parseInt(id);
+
+    // Delete any advances linked to this transaction (e.g., Salary Advances)
+    await prisma.advance.deleteMany({
+      where: { transactionId }
+    });
+
     await prisma.transaction.delete({
-      where: { id: parseInt(id) }
+      where: { id: transactionId }
     });
 
     return NextResponse.json({ message: 'Transaction deleted successfully' });
