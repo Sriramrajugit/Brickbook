@@ -470,7 +470,7 @@ export default function Home() {
                   <h3 className="text-lg font-semibold text-gray-900">Project Financial Summary</h3>
                   <p className="text-sm text-gray-600 mt-1">Active site budgets and expenditure</p>
                 </div>
-                {accounts && accounts.length > 0 ? (
+                {filteredAccounts && filteredAccounts.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full">
                       <thead className="bg-gray-50 border-b border-gray-200">
@@ -485,7 +485,7 @@ export default function Home() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-200">
-                        {accounts.map((account) => {
+                        {filteredAccounts.filter(a => a.projectStatus !== 'Completed').map((account) => {
                           const spentPercentage = account.budget > 0 ? Math.min((account.totalSpent / account.budget) * 100, 100) : 0;
                           const statusColor = account.projectStatus === 'Active' ? 'green' : account.projectStatus === 'On Hold' ? 'yellow' : 'red';
                           
