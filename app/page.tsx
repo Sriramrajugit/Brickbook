@@ -344,7 +344,6 @@ export default function Home() {
                     </svg>
                   </div>
                   <p className="text-2xl font-bold text-green-600 mt-2">{formatAmountWithCr(totalIncome)}</p>
-                  <p className="text-xs text-gray-600 mt-1">Received this month</p>
                 </div>
 
                 {/* Total Spent */}
